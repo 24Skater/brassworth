@@ -11,6 +11,8 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
+      // Vitest 4 dropped `coverage.all`; without include, files no test imports go uncounted.
+      include: ['src/**/*.{ts,tsx}', 'server/**/*.ts'],
       exclude: [
         'node_modules/',
         'tests/',
@@ -35,13 +37,15 @@ export default defineConfig({
         'scripts/**',
       ],
       // Ratchet floor, not the goal. Set just under the measured coverage so
-      // it cannot regress; raise them as suites land. All four now clear the
-      // project's 80% standard.
+      // it cannot regress; raise them as suites land. Re-baselined on the move to
+      // Vitest 4, whose AST-aware v8 remapping measures stricter than Vitest 2
+      // did (88/87/80/88 before, same tests). Branches and functions are now
+      // under the project's 80% standard and need suites to climb back.
       thresholds: {
-        statements: 88,
-        branches: 87,
-        functions: 80,
-        lines: 88,
+        statements: 80,
+        branches: 74,
+        functions: 78,
+        lines: 81,
       },
     },
     include: ['tests/**/*.{test,spec}.{ts,tsx}', 'src/**/*.{test,spec}.{ts,tsx}'],
