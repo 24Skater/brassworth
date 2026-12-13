@@ -39,6 +39,8 @@ const itemSchema = z.object({
   gearProfileId: optionalString,
   purchaseDate: optionalString,
   purchasePrice: z.number().optional().nullable(),
+  purchaseLocation: z.enum(['STORE', 'ONLINE', 'DONATION', 'OTHER']).optional().nullable(),
+  purchaseSourceName: optionalString,
   currentEstimatedValue: z.number().optional().nullable(),
   depreciationMethod: z
     .enum(['NONE', 'STRAIGHT_LINE', 'DECLINING_BALANCE', 'MANUAL'])

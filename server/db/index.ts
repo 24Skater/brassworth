@@ -87,6 +87,8 @@ export async function migrate(client: Client): Promise<void> {
       gear_profile_id TEXT,
       purchase_date TEXT,
       purchase_price REAL,
+      purchase_location TEXT,
+      purchase_source_name TEXT,
       current_estimated_value REAL,
       depreciation_method TEXT,
       useful_life_months INTEGER,
@@ -240,6 +242,8 @@ export async function migrate(client: Client): Promise<void> {
   // `CREATE TABLE IF NOT EXISTS` does nothing to a table that already exists,
   // so a database created before this column existed would never gain it.
   await addColumnIfMissing(client, 'items', 'gear_profile_id', 'TEXT');
+  await addColumnIfMissing(client, 'items', 'purchase_location', 'TEXT');
+  await addColumnIfMissing(client, 'items', 'purchase_source_name', 'TEXT');
 }
 
 /**

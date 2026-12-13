@@ -133,6 +133,49 @@ describe('ApiStorageProvider', () => {
     expect(items[0]?.brand).toBe('Milwaukee');
   });
 
+  it('keeps where an item was bought', async () => {
+    await signUpAndSelectOrg();
+
+    await h.storage.createItem({
+      organizationId: 'x',
+      name: 'Track Saw',
+      condition: 'GOOD',
+      quantity: 1,
+      isArchived: false,
+      tags: [],
+      purchaseLocation: 'ONLINE',
+      purchaseSourceName: 'The Home Depot',
+    });
+
+    const [item] = await h.storage.getItems();
+    expect(item?.purchaseLocation).toBe('ONLINE');
+    expect(item?.purchaseSourceName).toBe('The Home Depot');
+  });
+
+  it('keeps where an item was bought through a bulk replace, as import does', async () => {
+    const orgId = await signUpAndSelectOrg();
+
+    await h.storage.replaceCollection('items', [
+      {
+        id: 'imported-1',
+        organizationId: orgId,
+        name: 'Wire Stripper',
+        condition: 'GOOD',
+        quantity: 1,
+        isArchived: false,
+        tags: [],
+        purchaseLocation: 'STORE',
+        purchaseSourceName: 'The Home Depot',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    ]);
+
+    const [item] = await h.storage.getItems();
+    expect(item?.purchaseLocation).toBe('STORE');
+    expect(item?.purchaseSourceName).toBe('The Home Depot');
+  });
+
   it('converts SQLite integer booleans back to booleans', async () => {
     await signUpAndSelectOrg();
 
