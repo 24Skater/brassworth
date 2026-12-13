@@ -69,8 +69,11 @@ export default defineConfig(({ mode }) => ({
               sameOrigin &&
               url.pathname.startsWith('/api/') &&
               !url.pathname.startsWith('/api/auth/'),
-            handler: 'StaleWhileRevalidate',
+            // Network first: a read straight after a write must see it, which a
+            // stale-while-revalidate cache does not (an import showed 0 items).
+            handler: 'NetworkFirst',
             options: {
+              networkTimeoutSeconds: 5,
               cacheName: 'brassworth-api',
               expiration: { maxEntries: 200, maxAgeSeconds: 60 * 60 * 24 * 7 },
               cacheableResponse: { statuses: [200] },
