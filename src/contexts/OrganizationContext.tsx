@@ -69,6 +69,17 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
   ): Promise<Organization> => {
     if (!user) throw new Error('User must be logged in');
 
+    const provider = getStorageProvider();
+    if (provider instanceof ApiStorageProvider) {
+      // The server creates the membership and ADMIN role itself, and needs no
+      // property selected; the collection writes below would, which a new account lacks.
+      const created = await provider.createOrganization({ name, type, address });
+      createRoleProvider().setUserRole(user.id, created.id, 'ADMIN' as UserRole);
+      setOrganizations([...organizations, created]);
+      setCurrentOrg(created);
+      return created;
+    }
+
     const newOrg: Organization = {
       id: crypto.randomUUID(),
       name,
