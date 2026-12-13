@@ -284,3 +284,20 @@ describe('tenant isolation', () => {
     expect((await app.request(`/api/orgs/${orgId}/items`)).status).toBe(401);
   });
 });
+
+describe('migrate', () => {
+  it('adds the purchase source columns to an items table made before they existed', async () => {
+    const { client } = createDatabase(':memory:');
+    await client.execute(
+      `CREATE TABLE items (id TEXT PRIMARY KEY, organization_id TEXT NOT NULL, name TEXT NOT NULL,
+        serial_number TEXT, purchase_price REAL)`
+    );
+
+    await migrate(client);
+    await migrate(client); // a second start must not fail on columns already added
+
+    const info = await client.execute('PRAGMA table_info(items)');
+    const columns = info.rows.map((row) => row.name);
+    expect(columns).toEqual(expect.arrayContaining(['purchase_location', 'purchase_source_name']));
+  });
+});
