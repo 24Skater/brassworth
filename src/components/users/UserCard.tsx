@@ -90,7 +90,12 @@ export function UserCard({ user, userRole }: UserCardProps) {
             {canManage && !isCurrentUser ? (
               <>
                 <div className="w-48">
-                  <RoleSelect value={role} onChange={handleRoleChange} disabled={isUpdating} />
+                  <RoleSelect
+                    value={role}
+                    onChange={handleRoleChange}
+                    disabled={isUpdating}
+                    aria-label={`Role for ${user.name}`}
+                  />
                 </div>
                 <AlertDialog>
                   <AlertDialogTrigger asChild>

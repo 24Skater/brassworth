@@ -84,7 +84,7 @@ export function InviteUserDialog() {
           </div>
           <div className="space-y-2">
             <Label htmlFor="role">Role</Label>
-            <RoleSelect value={role} onChange={setRole} />
+            <RoleSelect id="role" value={role} onChange={setRole} />
           </div>
         </div>
         <DialogFooter>
