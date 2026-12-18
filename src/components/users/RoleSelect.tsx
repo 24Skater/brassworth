@@ -12,14 +12,24 @@ interface RoleSelectProps {
   value: UserRole;
   onChange: (role: UserRole) => void;
   disabled?: boolean;
+  /** Ties the trigger to a visible <Label htmlFor>. */
+  id?: string;
+  /** Names the trigger when there is no visible label. */
+  'aria-label'?: string;
 }
 
 const ALL_ROLES: UserRole[] = ['ADMIN', 'MANAGER', 'VIEWER', 'CONTRIBUTOR'];
 
-export function RoleSelect({ value, onChange, disabled }: RoleSelectProps) {
+export function RoleSelect({
+  value,
+  onChange,
+  disabled,
+  id,
+  'aria-label': ariaLabel,
+}: RoleSelectProps) {
   return (
     <Select value={value} onValueChange={(val) => onChange(val as UserRole)} disabled={disabled}>
-      <SelectTrigger>
+      <SelectTrigger id={id} aria-label={ariaLabel}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

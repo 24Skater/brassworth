@@ -48,11 +48,13 @@
     "type-check:node": "tsc -p tsconfig.node.json --noEmit",
     "screenshots": "node scripts/screenshots/capture.mjs && node scripts/screenshots/frame.mjs && bash scripts/screenshots/makeGif.sh",
     "social-preview": "node scripts/screenshots/socialPreview.mjs",
-    "icons": "node scripts/icons/appIcons.mjs"
+    "icons": "node scripts/icons/appIcons.mjs",
+    "storybook": "storybook dev -p 6006",
+    "build-storybook": "storybook build"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.1",
-    "@hookform/resolvers": "^3.10.0",
+    "@hookform/resolvers": "^7.0.22",
     "@libsql/client": "^0.18.0",
     "@radix-ui/react-accordion": "^1.2.11",
     "@radix-ui/react-alert-dialog": "^1.1.14",
@@ -120,6 +122,10 @@
     "@commitlint/config-conventional": "^19.7.0",
     "@eslint/js": "^9.32.0",
     "@playwright/test": "^1.48.0",
+    "@storybook/addon-a11y": "^10.6.11",
+    "@storybook/addon-docs": "^10.6.11",
+    "@storybook/addon-themes": "^10.6.11",
+    "@storybook/react-vite": "^10.6.11",
     "@tailwindcss/typography": "^0.5.16",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.1.0",
@@ -147,6 +153,7 @@
     "postcss": "^8.5.6",
     "prettier": "^3.4.2",
     "rollup-plugin-visualizer": "^6.0.5",
+    "storybook": "^10.6.11",
     "tailwindcss": "^3.4.17",
     "tsx": "^4.23.13",
     "typescript": "^5.8.3",
@@ -173,6 +180,9 @@
       "esbuild": "^0.25.0"
     },
     "workbox-build": {
+      "glob": "^14.0.6"
+    },
+    "@joshwooding/vite-plugin-react-docgen-typescript": {
       "glob": "^14.0.6"
     }
   }

@@ -2,6 +2,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Item } from '@/types';
 import { Archive, Trash2 } from 'lucide-react';
+import { getConditionColor } from './conditionColor';
 
 interface ItemListViewProps {
   item: Item;
@@ -11,23 +12,6 @@ interface ItemListViewProps {
   onArchive: () => void;
   onDelete: () => void;
 }
-
-const getConditionColor = (condition: Item['condition']) => {
-  switch (condition) {
-    case 'NEW':
-      return 'bg-green-500/10 text-green-500 border-green-500/20';
-    case 'GOOD':
-      return 'bg-blue-500/10 text-blue-500 border-blue-500/20';
-    case 'FAIR':
-      return 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20';
-    case 'POOR':
-      return 'bg-orange-500/10 text-orange-500 border-orange-500/20';
-    case 'DAMAGED':
-      return 'bg-red-500/10 text-red-500 border-red-500/20';
-    default:
-      return 'bg-muted text-muted-foreground';
-  }
-};
 
 export function ItemListView({
   item,
@@ -53,12 +37,12 @@ export function ItemListView({
           <span>{categoryName}</span>
           <span>{locationName}</span>
           {item.brand && <span>{item.brand}</span>}
-          {item.purchasePrice && (
+          {item.purchasePrice != null && (
             <span className="font-semibold text-foreground">${item.purchasePrice.toFixed(2)}</span>
           )}
         </div>
       </div>
-      <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+      <div className="flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
         <Button
           size="icon"
           variant="ghost"

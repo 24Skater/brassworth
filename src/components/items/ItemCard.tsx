@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Item } from '@/types';
 import { Archive, Trash2 } from 'lucide-react';
+import { getConditionColor } from './conditionColor';
 
 interface ItemCardProps {
   item: Item;
@@ -19,23 +20,6 @@ interface ItemCardProps {
   selected?: boolean;
   onToggleSelect?: () => void;
 }
-
-const getConditionColor = (condition: Item['condition']) => {
-  switch (condition) {
-    case 'NEW':
-      return 'bg-green-500/10 text-green-500 border-green-500/20';
-    case 'GOOD':
-      return 'bg-blue-500/10 text-blue-500 border-blue-500/20';
-    case 'FAIR':
-      return 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20';
-    case 'POOR':
-      return 'bg-orange-500/10 text-orange-500 border-orange-500/20';
-    case 'DAMAGED':
-      return 'bg-red-500/10 text-red-500 border-red-500/20';
-    default:
-      return 'bg-muted text-muted-foreground';
-  }
-};
 
 export function ItemCard({
   item,
@@ -81,7 +65,7 @@ export function ItemCard({
           <div className="space-y-2 text-sm">
             {item.brand && <p className="text-muted-foreground">Brand: {item.brand}</p>}
             <p className="text-muted-foreground">Location: {locationName}</p>
-            {item.purchasePrice && (
+            {item.purchasePrice != null && (
               <p className="font-semibold">Value: ${item.purchasePrice.toFixed(2)}</p>
             )}
             {item.quantity > 1 && (
@@ -90,7 +74,7 @@ export function ItemCard({
           </div>
         </CardContent>
       </div>
-      <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity flex gap-1">
+      <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex gap-1">
         <Button
           size="icon"
           variant="ghost"
