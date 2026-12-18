@@ -151,7 +151,7 @@ test.describe('Price watching', () => {
     await dialog.getByRole('button', { name: /^record$/i }).click();
     await expect(dialog).toBeHidden();
 
-    await expect(page.getByTestId('wishlist')).toContainText('Seen at 1,100.00');
+    await expect(page.getByTestId('wishlist')).toContainText('Seen at $1,100.00');
     // Above the target, so no alert.
     await expect(page.getByTestId('price-alerts')).toBeHidden();
   });
@@ -186,8 +186,8 @@ test.describe('Price watching', () => {
     }
 
     const list = page.getByTestId('wishlist');
-    await expect(list).toContainText('Seen at 900.00');
-    await expect(list).toContainText('lowest 700.00');
+    await expect(list).toContainText('Seen at $900.00');
+    await expect(list).toContainText('lowest $700.00');
   });
 
   test('does not alert on something already bought', async ({ page }) => {

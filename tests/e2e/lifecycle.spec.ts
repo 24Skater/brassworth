@@ -94,7 +94,7 @@ test.describe('Item lifecycle', () => {
 
     await expect(page.getByTestId('item-header').getByText('In possession')).toBeVisible();
     await expect(page.getByTestId('timeline')).toContainText('Repair completed');
-    await expect(page.getByText(/repairs: 40\.00/i)).toBeVisible();
+    await expect(page.getByText(/repairs: \$40\.00/i)).toBeVisible();
   });
 
   test('marks an overdue loan', async ({ page }) => {
