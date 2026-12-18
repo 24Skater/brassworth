@@ -106,6 +106,36 @@ describe('Settings', () => {
     expect(screen.getByRole('button', { name: /sign out/i })).toBeInTheDocument();
   });
 
+  it('renames you from the account tab', async () => {
+    const user = userEvent.setup();
+    renderPage(<Settings />);
+    await user.click(await screen.findByRole('tab', { name: /account/i }));
+
+    const name = await screen.findByLabelText('Name');
+    await user.clear(name);
+    await user.type(name, 'Renamed Tester');
+    await user.click(screen.getByRole('button', { name: /save name/i }));
+
+    await waitFor(() => {
+      expect(JSON.parse(localStorage.getItem('brassworth_user') ?? '{}').name).toBe(
+        'Renamed Tester'
+      );
+    });
+  });
+
+  it('will not submit a password change whose confirmation does not match', async () => {
+    const user = userEvent.setup();
+    renderPage(<Settings />);
+    await user.click(await screen.findByRole('tab', { name: /account/i }));
+
+    await user.type(await screen.findByLabelText('Current password'), 'whatever');
+    await user.type(screen.getByLabelText('New password'), 'a long new passphrase');
+    await user.type(screen.getByLabelText('Confirm new password'), 'a different one');
+
+    expect(screen.getByText(/passwords do not match/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /change password/i })).toBeDisabled();
+  });
+
   it('saves the property currency without touching its type', async () => {
     const user = userEvent.setup();
     renderPage(<Settings />);

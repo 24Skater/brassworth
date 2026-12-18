@@ -30,6 +30,8 @@ interface AuthContextType {
     role: UserRole
   ) => Promise<void>;
   removeUser: (userId: string, organizationId: string) => Promise<void>;
+  updateProfile: (name: string) => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -144,6 +146,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const updateProfile = async (name: string) => {
+    const result = await authProvider.updateProfile(name);
+    if (result.error) throw new Error(result.error);
+    setUser(result.user);
+  };
+
+  const changePassword = async (currentPassword: string, newPassword: string) => {
+    const result = await authProvider.changePassword(currentPassword, newPassword);
+    if (result.error) throw new Error(result.error);
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -157,6 +170,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         listUsers,
         inviteUser,
         removeUser,
+        updateProfile,
+        changePassword,
       }}
     >
       {children}

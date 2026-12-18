@@ -146,6 +146,37 @@ export class ApiAuthProvider implements AuthProviderInterface {
   async removeUser(): Promise<{ success: boolean; error?: string }> {
     return { success: false, error: 'Removing people is not available yet.' };
   }
+
+  async updateProfile(name: string): Promise<{ user: User | null; error?: string }> {
+    try {
+      const { user } = await this.request<{ user: User }>('/api/auth/me', {
+        method: 'PATCH',
+        body: JSON.stringify({ name }),
+      });
+      this.viewer = user;
+      this.knownUsers = this.knownUsers.map((u) =>
+        u.id === user.id ? { ...u, name: user.name } : u
+      );
+      return { user };
+    } catch (error) {
+      return { user: null, error: messageFor(error) };
+    }
+  }
+
+  async changePassword(
+    currentPassword: string,
+    newPassword: string
+  ): Promise<{ success: boolean; error?: string }> {
+    try {
+      await this.request('/api/auth/password', {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: messageFor(error) };
+    }
+  }
 }
 
 /**

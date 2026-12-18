@@ -24,6 +24,13 @@ export interface AuthProviderInterface {
     role: UserRole
   ): Promise<{ user: User | null; error?: string }>;
   removeUser(userId: string, organizationId: string): Promise<{ success: boolean; error?: string }>;
+  /** Change the signed-in user's display name. */
+  updateProfile(name: string): Promise<{ user: User | null; error?: string }>;
+  /** Change the signed-in user's password, after checking the current one. */
+  changePassword(
+    currentPassword: string,
+    newPassword: string
+  ): Promise<{ success: boolean; error?: string }>;
 }
 
 export interface RoleProviderInterface {
