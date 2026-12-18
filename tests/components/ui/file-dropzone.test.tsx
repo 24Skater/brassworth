@@ -70,13 +70,14 @@ describe('FileDropzone', () => {
     expect(onFiles).toHaveBeenCalledWith([photo]);
   });
 
-  it('takes only the first file when not multiple', () => {
-    const { onFiles, zone } = setup(false);
+  it('takes only the first file when not multiple, and reports the rest', () => {
+    const { onFiles, onReject, zone } = setup(false);
     const a = file('a.png', 'image/png');
     const b = file('b.png', 'image/png');
 
     fireEvent.drop(zone, { dataTransfer: { files: [a, b] } });
     expect(onFiles).toHaveBeenCalledWith([a]);
+    expect(onReject).toHaveBeenCalledWith([{ file: b, reason: 'too-many-files' }]);
   });
 
   it('opens the file browser from the keyboard', async () => {

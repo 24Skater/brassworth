@@ -152,6 +152,8 @@ type Mode = 'light' | 'dark';
 
 /** Every CSS variable the stylesheet defines, for one mode. */
 export function deriveVariables(palette: Palette, mode: Mode): Record<string, string> {
+  // Bad hex parses to NaN lightness, which no lightness loop could ever leave.
+  if (!isPalette(palette)) throw new Error('A palette is three #rrggbb colours.');
   const dark = mode === 'dark';
   const p = hexToHsl(palette.primary);
   const a = hexToHsl(palette.accent);

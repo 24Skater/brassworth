@@ -3,7 +3,7 @@ import { UploadCloud } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 
-export type FileRejectionReason = 'file-invalid-type' | 'file-too-large';
+export type FileRejectionReason = 'file-invalid-type' | 'file-too-large' | 'too-many-files';
 
 export interface FileRejection {
   file: File;
@@ -64,7 +64,11 @@ const FileDropzone = React.forwardRef<HTMLDivElement, FileDropzoneProps>(
       const all = Array.from(list);
       const candidates = multiple ? all : all.slice(0, 1);
       const accepted: File[] = [];
-      const rejected: FileRejection[] = [];
+      // Extras beyond a single-file zone are reported, not silently dropped.
+      const rejected: FileRejection[] = (multiple ? [] : all.slice(1)).map((file) => ({
+        file,
+        reason: 'too-many-files' as const,
+      }));
       for (const file of candidates) {
         if (!fileMatchesAccept(file, accept)) rejected.push({ file, reason: 'file-invalid-type' });
         else if (maxSizeBytes !== undefined && file.size > maxSizeBytes)
@@ -99,7 +103,10 @@ const FileDropzone = React.forwardRef<HTMLDivElement, FileDropzoneProps>(
           e.preventDefault();
           if (!disabled) setIsDragging(true);
         }}
-        onDragLeave={() => setIsDragging(false)}
+        onDragLeave={(e) => {
+          // Moving onto a child fires dragleave on the zone; only leaving it counts.
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIsDragging(false);
+        }}
         onDrop={(e) => {
           e.preventDefault();
           setIsDragging(false);

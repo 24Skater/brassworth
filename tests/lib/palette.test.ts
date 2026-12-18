@@ -59,6 +59,12 @@ describe('palette derivation', () => {
     }
   });
 
+  it('refuses malformed colours instead of looping on them', () => {
+    expect(() =>
+      deriveVariables({ primary: '#zzzzzz', accent: '#000000', neutral: '#000000' }, 'light')
+    ).toThrow(/#rrggbb/);
+  });
+
   it('defines every variable the stylesheet does', () => {
     const vars = deriveVariables(preset('Workshop'), 'light');
     expect(Object.keys(vars)).toEqual(
