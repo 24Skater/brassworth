@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import type { Database } from './db';
@@ -52,8 +52,15 @@ const credentials = z.object({
   password: z.string().min(12).max(1024),
 });
 
-const signup = credentials.extend({
-  name: z.string().trim().min(1).max(200),
+const displayName = z.string().trim().min(1).max(200);
+
+const signup = credentials.extend({ name: displayName });
+
+const profilePatch = z.object({ name: displayName });
+
+const passwordChange = z.object({
+  currentPassword: z.string().min(1).max(1024),
+  newPassword: credentials.shape.password,
 });
 
 const orgFields = z.object({
@@ -235,6 +242,56 @@ export function createApp({
     const viewer = c.get('viewer');
     if (!viewer) return c.json({ error: 'Not signed in.' }, 401);
     return c.json({ user: viewer });
+  });
+
+  app.patch('/api/auth/me', async (c) => {
+    const viewer = c.get('viewer');
+    if (!viewer) return c.json({ error: 'Not signed in.' }, 401);
+
+    const parsed = profilePatch.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: 'Enter a name of up to 200 characters.' }, 400);
+
+    await db.update(users).set({ name: parsed.data.name }).where(eq(users.id, viewer.id));
+    return c.json({ user: { ...viewer, name: parsed.data.name } });
+  });
+
+  app.post('/api/auth/password', async (c) => {
+    const viewer = c.get('viewer');
+    if (!viewer) return c.json({ error: 'Not signed in.' }, 401);
+
+    const parsed = passwordChange.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json(
+        { error: 'Enter your current password and a new one of at least 12 characters.' },
+        400
+      );
+    }
+
+    const [user] = await db
+      .select({ passwordHash: users.passwordHash })
+      .from(users)
+      .where(eq(users.id, viewer.id))
+      .limit(1);
+    if (!user?.passwordHash) {
+      return c.json({ error: 'This account signs in through your identity provider.' }, 400);
+    }
+    if (!(await verifyPassword(parsed.data.currentPassword, user.passwordHash))) {
+      return c.json({ error: 'Your current password is incorrect.' }, 403);
+    }
+
+    await db
+      .update(users)
+      .set({ passwordHash: await hashPassword(parsed.data.newPassword) })
+      .where(eq(users.id, viewer.id));
+
+    // A changed password should lock out anyone else holding a session, which
+    // is usually why it is being changed. This device stays signed in.
+    const token = readSessionCookie(c.req.header('cookie'))!;
+    await db
+      .delete(sessions)
+      .where(and(eq(sessions.userId, viewer.id), ne(sessions.tokenHash, hashSessionToken(token))));
+
+    return c.json({ ok: true });
   });
 
   // --- Sign-in through an identity provider ---

@@ -15,6 +15,55 @@ describe('LocalStorageAuthProvider', () => {
     auth = new LocalStorageAuthProvider();
   });
 
+  describe('your account', () => {
+    it('renames the signed-in user everywhere they are listed', async () => {
+      await auth.signup('rename@example.com', PASSWORD, 'Old Name');
+
+      const { user, error } = await auth.updateProfile('  New Name ');
+
+      expect(error).toBeUndefined();
+      expect(user?.name).toBe('New Name');
+      expect(auth.getCurrentUser()?.name).toBe('New Name');
+      expect(auth.listUsers().find((u) => u.email === 'rename@example.com')?.name).toBe('New Name');
+    });
+
+    it('refuses a blank name', async () => {
+      await auth.signup('blank@example.com', PASSWORD, 'Keep Me');
+
+      expect((await auth.updateProfile('   ')).error).toBeTruthy();
+      expect(auth.getCurrentUser()?.name).toBe('Keep Me');
+    });
+
+    it('needs the current password before changing it', async () => {
+      await auth.signup('guess@example.com', PASSWORD, 'Guess');
+
+      const result = await auth.changePassword('wrong password here', 'another long passphrase 9');
+
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/current password/i);
+    });
+
+    it('signs in with the new password and not the old one', async () => {
+      const next = 'another long passphrase 9';
+      await auth.signup('change@example.com', PASSWORD, 'Change');
+
+      expect(await auth.changePassword(PASSWORD, next)).toEqual({ success: true });
+      await auth.logout();
+
+      expect((await auth.login('change@example.com', PASSWORD)).user).toBeNull();
+      expect((await auth.login('change@example.com', next)).user?.email).toBe('change@example.com');
+    });
+
+    it('refuses a weak new password', async () => {
+      await auth.signup('weak2@example.com', PASSWORD, 'Weak');
+
+      const result = await auth.changePassword(PASSWORD, 'short');
+
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/too weak/i);
+    });
+  });
+
   describe('signup', () => {
     it('creates an account and signs it in', async () => {
       const { user, error } = await auth.signup('new@example.com', PASSWORD, 'New User');

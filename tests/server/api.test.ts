@@ -335,3 +335,78 @@ describe('property settings', () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe('your account', () => {
+  const send = (path: string, method: string, cookie: string, body: unknown) =>
+    app.request(path, {
+      method,
+      headers: { 'content-type': 'application/json', cookie },
+      body: JSON.stringify(body),
+    });
+
+  const login = (email: string, password: string) =>
+    app.request('/api/auth/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+
+  it('renames the signed-in user', async () => {
+    const cookie = await signUp('rename@example.com');
+
+    const res = await send('/api/auth/me', 'PATCH', cookie, { name: '  Pat Smith ' });
+
+    expect(res.status).toBe(200);
+    const me = await json(await app.request('/api/auth/me', { headers: { cookie } }));
+    expect((me.user as { name: string }).name).toBe('Pat Smith');
+  });
+
+  it('refuses a blank name and an anonymous rename', async () => {
+    const cookie = await signUp('blank@example.com');
+
+    expect((await send('/api/auth/me', 'PATCH', cookie, { name: '   ' })).status).toBe(400);
+    expect((await send('/api/auth/me', 'PATCH', '', { name: 'Nobody' })).status).toBe(401);
+  });
+
+  it('will not change the password without the current one', async () => {
+    const cookie = await signUp('guess@example.com');
+
+    const res = await send('/api/auth/password', 'POST', cookie, {
+      currentPassword: 'not my password at all',
+      newPassword: 'a brand new long password',
+    });
+
+    expect(res.status).toBe(403);
+    expect((await login('guess@example.com', PASSWORD)).status).toBe(200);
+  });
+
+  it('changes the password and signs out every other device', async () => {
+    const here = await signUp('change@example.com');
+    const elsewhere = cookieFrom(await login('change@example.com', PASSWORD));
+    const next = 'a brand new long password';
+
+    const res = await send('/api/auth/password', 'POST', here, {
+      currentPassword: PASSWORD,
+      newPassword: next,
+    });
+
+    expect(res.status).toBe(200);
+    expect((await login('change@example.com', PASSWORD)).status).toBe(401);
+    expect((await login('change@example.com', next)).status).toBe(200);
+    expect((await app.request('/api/auth/me', { headers: { cookie: here } })).status).toBe(200);
+    expect((await app.request('/api/auth/me', { headers: { cookie: elsewhere } })).status).toBe(
+      401
+    );
+  });
+
+  it('refuses a new password under 12 characters', async () => {
+    const cookie = await signUp('short@example.com');
+
+    const res = await send('/api/auth/password', 'POST', cookie, {
+      currentPassword: PASSWORD,
+      newPassword: 'short',
+    });
+
+    expect(res.status).toBe(400);
+  });
+});

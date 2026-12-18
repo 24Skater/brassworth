@@ -419,6 +419,64 @@ export class LocalStorageAuthProvider implements AuthProviderInterface {
     return { success: true };
   }
 
+  async updateProfile(name: string): Promise<{ user: User | null; error?: string }> {
+    const current = this.getCurrentUser();
+    const trimmed = name.trim();
+    if (!current) return { user: null, error: 'Not signed in.' };
+    if (!trimmed || trimmed.length > 200) {
+      return { user: null, error: 'Enter a name of up to 200 characters.' };
+    }
+
+    const users = this.getAllUsers().map((u) =>
+      u.id === current.id ? { ...u, name: trimmed } : u
+    );
+    localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(users));
+    const user: User = { ...current, name: trimmed };
+    localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(user));
+    return { user };
+  }
+
+  async changePassword(
+    currentPassword: string,
+    newPassword: string
+  ): Promise<{ success: boolean; error?: string }> {
+    const current = this.getCurrentUser();
+    const stored = current && this.getAllUsers().find((u) => u.id === current.id);
+    if (!stored) return { success: false, error: 'Not signed in.' };
+
+    // Same lockout as sign-in, so an unattended session cannot be used to
+    // guess the password at leisure.
+    const lock = await isLocked(stored.email);
+    if (lock.isLocked) {
+      return {
+        success: false,
+        error: `Too many wrong attempts. Try again in ${lock.minutesRemaining} minute(s).`,
+      };
+    }
+
+    const isValid = stored.passwordSalt
+      ? await verifyPassword(currentPassword, stored.passwordHash, stored.passwordSalt)
+      : (await legacyHashPassword(currentPassword)) === stored.passwordHash;
+    if (!isValid) {
+      await recordFailedAttempt(stored.email);
+      return { success: false, error: 'Your current password is incorrect.' };
+    }
+    await recordSuccessfulLogin(stored.email);
+
+    const strength = validatePasswordStrength(newPassword);
+    if (!strength.isValid) {
+      return { success: false, error: `Password is too weak. ${strength.feedback.join('. ')}` };
+    }
+
+    const salt = generateSalt();
+    const passwordHash = await hashPasswordWithSalt(newPassword, salt);
+    const users = this.getAllUsers().map((u) =>
+      u.id === stored.id ? { ...u, passwordHash, passwordSalt: salt } : u
+    );
+    localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(users));
+    return { success: true };
+  }
+
   private getAllUsers(): UserWithAuth[] {
     const data = localStorage.getItem(STORAGE_KEYS.USERS);
     return data ? JSON.parse(data) : [];
