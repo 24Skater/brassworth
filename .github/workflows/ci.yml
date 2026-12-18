@@ -121,6 +121,11 @@ jobs:
 
       - run: npm run build
 
+      # Stories import the components directly, so a broken story means a
+      # component's API moved under it. Building catches that.
+      - name: Build Storybook
+        run: npm run build-storybook -- --quiet
+
       - uses: actions/upload-artifact@v4
         with:
           name: dist
