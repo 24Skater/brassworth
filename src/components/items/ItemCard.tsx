@@ -7,6 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Item } from '@/types';
 import { Archive, Trash2 } from 'lucide-react';
 import { getConditionColor } from './conditionColor';
+import { useMoney } from '@/hooks/useMoney';
 
 interface ItemCardProps {
   item: Item;
@@ -33,6 +34,7 @@ export function ItemCard({
   selected,
   onToggleSelect,
 }: ItemCardProps) {
+  const money = useMoney();
   return (
     <Card
       className={`cursor-pointer hover:border-primary transition-colors group relative ${selected ? 'ring-2 ring-primary' : ''}`}
@@ -66,7 +68,7 @@ export function ItemCard({
             {item.brand && <p className="text-muted-foreground">Brand: {item.brand}</p>}
             <p className="text-muted-foreground">Location: {locationName}</p>
             {item.purchasePrice != null && (
-              <p className="font-semibold">Value: ${item.purchasePrice.toFixed(2)}</p>
+              <p className="font-semibold">Value: {money(item.purchasePrice)}</p>
             )}
             {item.quantity > 1 && (
               <p className="text-muted-foreground">Quantity: {item.quantity}</p>

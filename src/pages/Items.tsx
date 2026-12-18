@@ -70,6 +70,12 @@ import { parseItemUrl } from '@/lib/labels/itemUrl';
  */
 const KEEP_EXISTING = '__keep_existing__';
 
+// The chosen view is a per-device habit, like the theme, so it lives in localStorage.
+const VIEW_STORAGE_KEY = 'brassworth-items-view';
+const VIEW_MODES = ['grid', 'list', 'gallery', 'table'] as const;
+type ViewMode = (typeof VIEW_MODES)[number];
+const isViewMode = (value: unknown): value is ViewMode => VIEW_MODES.includes(value as ViewMode);
+
 /** True when the person actually picked a new value rather than keeping what is there. */
 function isRealChoice(value: string): boolean {
   return value !== '' && value !== KEEP_EXISTING;
@@ -87,7 +93,15 @@ export default function Items() {
   const [itemEvents, setItemEvents] = useState<ItemEvent[]>([]);
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
-  const [viewMode, setViewMode] = useState<'grid' | 'list' | 'gallery' | 'table'>('grid');
+  const [viewMode, setViewModeState] = useState<ViewMode>(() => {
+    const saved = localStorage.getItem(VIEW_STORAGE_KEY);
+    return isViewMode(saved) ? saved : 'grid';
+  });
+  const setViewMode = (value: string) => {
+    if (!isViewMode(value)) return;
+    setViewModeState(value);
+    localStorage.setItem(VIEW_STORAGE_KEY, value);
+  };
   const [showArchived, setShowArchived] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [itemToDelete, setItemToDelete] = useState<Item | null>(null);
@@ -622,7 +636,7 @@ export default function Items() {
               </Tabs>
             </div>
             <div className="flex gap-2">
-              <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as any)}>
+              <Tabs value={viewMode} onValueChange={setViewMode}>
                 <TabsList>
                   <TabsTrigger value="grid" className="px-3" aria-label="Grid view">
                     <LayoutGrid className="h-4 w-4" />

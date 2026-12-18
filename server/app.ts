@@ -56,11 +56,19 @@ const signup = credentials.extend({
   name: z.string().trim().min(1).max(200),
 });
 
-const orgInput = z.object({
+const orgFields = z.object({
   name: z.string().trim().min(1).max(200),
-  type: z.enum(['home', 'church', 'small_business', 'other']).default('home'),
+  type: z.enum(['home', 'church', 'small_business', 'other']),
   address: z.string().trim().max(500).optional(),
+  currency: z
+    .string()
+    .regex(/^[A-Z]{3}$/)
+    .optional(),
 });
+const orgInput = orgFields.extend({ type: orgFields.shape.type.default('home') });
+// No defaults here: zod 4 fills defaults into missing optional fields, which
+// would quietly reset a church to 'home' on an update that only sent a name.
+const orgPatch = orgFields.partial();
 
 const normaliseEmail = (email: string) => email.trim().toLowerCase();
 
@@ -360,6 +368,7 @@ export function createApp({
       name: parsed.data.name,
       type: parsed.data.type,
       address: parsed.data.address ?? null,
+      currency: parsed.data.currency ?? null,
     });
     // The creator is its administrator; without this they could not see what
     // they just made.
@@ -377,7 +386,7 @@ export function createApp({
     const orgId = c.req.param('orgId');
     await requireOrgAccess(lookupRole, c.get('viewer')?.id, orgId, 'canManageOrganization');
 
-    const parsed = orgInput.partial().safeParse(await c.req.json().catch(() => null));
+    const parsed = orgPatch.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'That update is not valid.' }, 400);
 
     await db

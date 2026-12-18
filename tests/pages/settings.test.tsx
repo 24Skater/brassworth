@@ -27,8 +27,28 @@ describe('Settings', () => {
   it('offers every section', async () => {
     renderPage(<Settings />);
 
-    for (const name of [/users/i, /organization/i, /data/i, /security/i, /appearance/i]) {
+    for (const name of [/users/i, /organization/i, /data/i, /account/i, /appearance/i]) {
       expect(await screen.findByRole('tab', { name })).toBeInTheDocument();
+    }
+  });
+
+  it('lets a non-admin in for Appearance only', async () => {
+    localStorage.setItem(
+      'brassworth_user_roles',
+      JSON.stringify([
+        { id: 'role-1', userId: 'test-user', organizationId: TEST_ORG.id, role: 'VIEWER' },
+      ])
+    );
+    renderPage(<Settings />);
+
+    expect(await screen.findByRole('tab', { name: /appearance/i })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(screen.getByRole('button', { name: /reset to default/i })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /account/i })).toBeInTheDocument();
+    for (const name of [/users/i, /organization/i, /data/i]) {
+      expect(screen.queryByRole('tab', { name })).not.toBeInTheDocument();
     }
   });
 
@@ -75,15 +95,32 @@ describe('Settings', () => {
     expect(await screen.findByLabelText(/choose a backup file to restore/i)).toBeInTheDocument();
   });
 
-  it('shows the security section', async () => {
+  it('shows who is signed in, their role, and a way to sign out', async () => {
     const user = userEvent.setup();
     renderPage(<Settings />);
 
-    await user.click(await screen.findByRole('tab', { name: /security/i }));
+    await user.click(await screen.findByRole('tab', { name: /account/i }));
 
-    await waitFor(() => {
-      expect(document.body.textContent).toMatch(/password|session|security|sign/i);
+    expect(await screen.findByText('tester@example.com')).toBeInTheDocument();
+    expect(screen.getByText('Admin')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /sign out/i })).toBeInTheDocument();
+  });
+
+  it('saves the property currency without touching its type', async () => {
+    const user = userEvent.setup();
+    renderPage(<Settings />);
+    await user.click(await screen.findByRole('tab', { name: /organization/i }));
+
+    await user.click(screen.getByRole('combobox', { name: /currency/i }));
+    await user.type(screen.getByPlaceholderText(/search currencies/i), 'EUR');
+    await user.click(await screen.findByRole('option', { name: 'EUR' }));
+    await user.click(screen.getByRole('button', { name: /save changes/i }));
+
+    await waitFor(async () => {
+      const [org] = await storage.getOrganizations();
+      expect(org?.currency).toBe('EUR');
     });
+    expect((await storage.getOrganizations())[0]?.type).toBe(TEST_ORG.type);
   });
 
   it('lists the people on the property', async () => {

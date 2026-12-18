@@ -42,9 +42,7 @@ import type {
 } from '@/types';
 import { toast } from 'sonner';
 import { ArrowLeft, Check, Plus, PiggyBank, Tag, Trash2, TrendingDown } from 'lucide-react';
-
-const money = (value: number) =>
-  value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+import { useMoney } from '@/hooks/useMoney';
 
 const today = () => new Date().toISOString().split('T')[0] as string;
 
@@ -65,6 +63,7 @@ const emptyForm = {
 };
 
 export default function Wishlist() {
+  const money = useMoney();
   const navigate = useNavigate();
   const { currentOrg } = useOrganization();
 

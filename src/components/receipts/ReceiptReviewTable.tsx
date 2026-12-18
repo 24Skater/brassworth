@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/select';
 import { ParsedReceipt, ParsedReceiptItem } from '@/lib/receipt';
 import { Category, Location } from '@/types';
+import { useMoney } from '@/hooks/useMoney';
 
 interface ReceiptReviewTableProps {
   open: boolean;
@@ -46,6 +47,7 @@ export function ReceiptReviewTable({
   categories,
   locations,
 }: ReceiptReviewTableProps) {
+  const money = useMoney();
   const [storeName, setStoreName] = useState(receipt.storeName || '');
   const [purchaseDate, setPurchaseDate] = useState<string>(
     // split() can return undefined to the type checker; today's date is always
@@ -169,7 +171,7 @@ export function ReceiptReviewTable({
               </div>
               <div>
                 <span className="text-sm text-muted-foreground">Total:</span>
-                <span className="ml-2 font-medium">${selectedTotal.toFixed(2)}</span>
+                <span className="ml-2 font-medium">{money(selectedTotal)}</span>
               </div>
             </div>
           </div>

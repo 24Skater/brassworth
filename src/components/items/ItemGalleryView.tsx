@@ -5,6 +5,7 @@ import { Item } from '@/types';
 import { Archive, Trash2, Package } from 'lucide-react';
 import { storage } from '@/lib/storage';
 import { getConditionColor } from './conditionColor';
+import { useMoney } from '@/hooks/useMoney';
 
 interface ItemGalleryViewProps {
   item: Item;
@@ -21,6 +22,7 @@ export function ItemGalleryView({
   onArchive,
   onDelete,
 }: ItemGalleryViewProps) {
+  const money = useMoney();
   const [firstPhoto, setFirstPhoto] = useState<string | undefined>(undefined);
 
   useEffect(() => {
@@ -79,7 +81,7 @@ export function ItemGalleryView({
         <h3 className="font-semibold truncate">{item.name}</h3>
         <p className="text-sm text-muted-foreground truncate">{categoryName}</p>
         {item.purchasePrice != null && (
-          <p className="text-sm font-semibold">${item.purchasePrice.toFixed(2)}</p>
+          <p className="text-sm font-semibold">{money(item.purchasePrice)}</p>
         )}
       </div>
     </div>

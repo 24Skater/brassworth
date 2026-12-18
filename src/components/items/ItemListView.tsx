@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Item } from '@/types';
 import { Archive, Trash2 } from 'lucide-react';
 import { getConditionColor } from './conditionColor';
+import { useMoney } from '@/hooks/useMoney';
 
 interface ItemListViewProps {
   item: Item;
@@ -21,6 +22,7 @@ export function ItemListView({
   onArchive,
   onDelete,
 }: ItemListViewProps) {
+  const money = useMoney();
   return (
     <div
       className="flex items-center gap-4 p-4 border rounded-lg hover:border-primary transition-colors cursor-pointer group"
@@ -38,7 +40,7 @@ export function ItemListView({
           <span>{locationName}</span>
           {item.brand && <span>{item.brand}</span>}
           {item.purchasePrice != null && (
-            <span className="font-semibold text-foreground">${item.purchasePrice.toFixed(2)}</span>
+            <span className="font-semibold text-foreground">{money(item.purchasePrice)}</span>
           )}
         </div>
       </div>

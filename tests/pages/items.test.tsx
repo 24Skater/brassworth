@@ -175,6 +175,21 @@ describe('Items', () => {
         expect(screen.getByText('Cordless Drill')).toBeInTheDocument();
       });
     });
+
+    it('remembers the chosen view on the next visit', async () => {
+      const user = userEvent.setup();
+      const first = renderPage(<Items />);
+      await showsDrill();
+      await user.click(screen.getByRole('tab', { name: /table view/i }));
+      first.unmount();
+
+      renderPage(<Items />);
+
+      expect(await screen.findByRole('tab', { name: /table view/i })).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+    });
   });
 
   describe('selection and bulk edit', () => {

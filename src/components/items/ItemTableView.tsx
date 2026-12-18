@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Item } from '@/types';
 import { Archive, Trash2 } from 'lucide-react';
 import { getConditionColor } from './conditionColor';
+import { useMoney } from '@/hooks/useMoney';
 
 interface ItemTableViewProps {
   items: Item[];
@@ -29,6 +30,7 @@ export function ItemTableView({
   onArchive,
   onDelete,
 }: ItemTableViewProps) {
+  const money = useMoney();
   return (
     <div className="rounded-md border">
       <Table>
@@ -61,9 +63,7 @@ export function ItemTableView({
                 </Badge>
               </TableCell>
               <TableCell>{item.quantity}</TableCell>
-              <TableCell>
-                {item.purchasePrice ? `$${item.purchasePrice.toFixed(2)}` : '-'}
-              </TableCell>
+              <TableCell>{item.purchasePrice ? money(item.purchasePrice) : '-'}</TableCell>
               <TableCell>
                 <div className="flex gap-1">
                   <Button

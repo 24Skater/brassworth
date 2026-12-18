@@ -112,19 +112,12 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
   };
 
   const updateOrganization = async (id: string, updates: Partial<Organization>) => {
-    const orgs = await storage.getOrganizations();
-    const updated = orgs.map((org) =>
-      org.id === id ? { ...org, ...updates, updatedAt: new Date().toISOString() } : org
-    );
-    await storage.setOrganizations(updated);
-    const memberships = await storage.getMemberships();
-    setOrganizations(
-      updated.filter((org) =>
-        memberships.some((m) => m.userId === user?.id && m.organizationId === org.id)
-      )
-    );
+    // A single-row update every provider has: the server has no bulk
+    // "replace all organisations" route, so a replace failed in server mode.
+    const saved = await getStorageProvider().updateOrganization(id, updates);
+    setOrganizations((orgs) => orgs.map((org) => (org.id === id ? saved : org)));
     if (currentOrg?.id === id) {
-      setCurrentOrg(updated.find((org) => org.id === id) || null);
+      setCurrentOrg(saved);
     }
   };
 
@@ -164,4 +157,9 @@ export function useOrganization() {
     throw new Error('useOrganization must be used within an OrganizationProvider');
   }
   return context;
+}
+
+/** The current property's currency, or undefined outside a property (stories, tests). */
+export function useCurrentCurrency(): string | undefined {
+  return useContext(OrganizationContext)?.currentOrg?.currency ?? undefined;
 }
