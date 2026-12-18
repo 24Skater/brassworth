@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useOrganization } from '@/contexts/OrganizationContext';
-import { usePermission } from '@/contexts/RolesContext';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import {
@@ -53,8 +52,6 @@ export function Navigation() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { logout } = useAuth();
   const { currentOrg } = useOrganization();
-  const canManageUsers = usePermission('canManageUsers');
-  const canManageOrg = usePermission('canManageOrganization');
   const navigate = useNavigate();
 
   const handleLogout = () => {
@@ -106,11 +103,9 @@ export function Navigation() {
                   <MobileNavLink to="/labels" icon={QrCode} onClick={closeMobileMenu}>
                     Labels
                   </MobileNavLink>
-                  {(canManageUsers || canManageOrg) && (
-                    <MobileNavLink to="/settings" icon={SettingsIcon} onClick={closeMobileMenu}>
-                      Settings
-                    </MobileNavLink>
-                  )}
+                  <MobileNavLink to="/settings" icon={SettingsIcon} onClick={closeMobileMenu}>
+                    Settings
+                  </MobileNavLink>
                   <hr className="my-4 border-border" />
                   <MobileNavLink to="/organizations" icon={Building2} onClick={closeMobileMenu}>
                     Switch Property
@@ -183,11 +178,9 @@ export function Navigation() {
           <NavLink to="/labels" icon={QrCode}>
             Labels
           </NavLink>
-          {(canManageUsers || canManageOrg) && (
-            <NavLink to="/settings" icon={SettingsIcon}>
-              Settings
-            </NavLink>
-          )}
+          <NavLink to="/settings" icon={SettingsIcon}>
+            Settings
+          </NavLink>
         </nav>
       </div>
     </header>

@@ -32,6 +32,25 @@ describe('Settings', () => {
     }
   });
 
+  it('lets a non-admin in for Appearance only', async () => {
+    localStorage.setItem(
+      'brassworth_user_roles',
+      JSON.stringify([
+        { id: 'role-1', userId: 'test-user', organizationId: TEST_ORG.id, role: 'VIEWER' },
+      ])
+    );
+    renderPage(<Settings />);
+
+    expect(await screen.findByRole('tab', { name: /appearance/i })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(screen.getByRole('button', { name: /reset to default/i })).toBeInTheDocument();
+    for (const name of [/users/i, /organization/i, /data/i, /security/i]) {
+      expect(screen.queryByRole('tab', { name })).not.toBeInTheDocument();
+    }
+  });
+
   it('shows the property details on the organization tab', async () => {
     const user = userEvent.setup();
     renderPage(<Settings />);

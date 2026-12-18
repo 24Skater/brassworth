@@ -32,7 +32,11 @@ export default function Settings() {
   const { user, listUsers } = useAuth();
   const { currentOrg, updateOrganization } = useOrganization();
   const { hasPermission, getUserRole } = useRoles();
-  const [activeTab, setActiveTab] = useState('users');
+  // Appearance is a per-device preference, so everyone gets Settings; the rest is admin-only.
+  const isAdmin = hasPermission('canManageUsers') || hasPermission('canManageOrganization');
+  // Roles load after first render, so the default tab follows them until the user picks one.
+  const [chosenTab, setActiveTab] = useState<string | null>(null);
+  const activeTab = chosenTab ?? (isAdmin ? 'users' : 'appearance');
 
   // Organization form state
   const [orgName, setOrgName] = useState('');
@@ -50,18 +54,11 @@ export default function Settings() {
       return;
     }
 
-    if (!hasPermission('canManageUsers') && !hasPermission('canManageOrganization')) {
-      navigate('/dashboard');
-      return;
-    }
-
     // Initialize organization form
-    if (currentOrg) {
-      setOrgName(currentOrg.name);
-      setOrgType(currentOrg.type);
-      setOrgAddress(currentOrg.address || '');
-    }
-  }, [user, currentOrg, navigate, hasPermission]);
+    setOrgName(currentOrg.name);
+    setOrgType(currentOrg.type);
+    setOrgAddress(currentOrg.address || '');
+  }, [user, currentOrg, navigate]);
 
   const handleSaveOrganization = async () => {
     if (!currentOrg) return;
@@ -238,270 +235,286 @@ export default function Settings() {
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="grid w-full grid-cols-5">
-            <TabsTrigger value="users">Users</TabsTrigger>
-            <TabsTrigger value="organization">Organization</TabsTrigger>
-            <TabsTrigger value="data">Data</TabsTrigger>
-            <TabsTrigger value="security">Security</TabsTrigger>
+          <TabsList className={isAdmin ? 'grid w-full grid-cols-5' : 'grid w-full grid-cols-1'}>
+            {isAdmin && (
+              <>
+                <TabsTrigger value="users">Users</TabsTrigger>
+                <TabsTrigger value="organization">Organization</TabsTrigger>
+                <TabsTrigger value="data">Data</TabsTrigger>
+                <TabsTrigger value="security">Security</TabsTrigger>
+              </>
+            )}
             <TabsTrigger value="appearance">Appearance</TabsTrigger>
           </TabsList>
 
-          {/* Users Tab */}
-          <TabsContent value="users" className="space-y-4">
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <CardTitle>User Management</CardTitle>
-                    <CardDescription>
-                      Invite users and manage their roles and permissions
-                    </CardDescription>
-                  </div>
-                  <InviteUserDialog />
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {users.length === 0 ? (
-                  <div className="text-center py-12">
-                    <p className="text-muted-foreground">
-                      No users found. Invite your first user to get started.
-                    </p>
-                  </div>
-                ) : (
-                  users.map((usr) => {
-                    const role = getUserRole(usr.id, currentOrg.id);
-                    return <UserCard key={usr.id} user={usr} userRole={role} />;
-                  })
-                )}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Role Permissions</CardTitle>
-                <CardDescription>Overview of what each role can do</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  <div className="border-l-4 border-primary pl-4">
-                    <h4 className="font-semibold text-foreground">Admin</h4>
-                    <p className="text-sm text-muted-foreground">
-                      Full control - manage users, delete items, edit all settings
-                    </p>
-                  </div>
-                  <div className="border-l-4 border-blue-500 pl-4">
-                    <h4 className="font-semibold text-foreground">Manager</h4>
-                    <p className="text-sm text-muted-foreground">
-                      Edit access - add/edit/archive items, manage locations & categories
-                    </p>
-                  </div>
-                  <div className="border-l-4 border-green-500 pl-4">
-                    <h4 className="font-semibold text-foreground">Contributor</h4>
-                    <p className="text-sm text-muted-foreground">
-                      Add items only - create items and upload photos
-                    </p>
-                  </div>
-                  <div className="border-l-4 border-gray-500 pl-4">
-                    <h4 className="font-semibold text-foreground">Viewer</h4>
-                    <p className="text-sm text-muted-foreground">
-                      Read-only - view items and export data
-                    </p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          {/* Organization Tab */}
-          <TabsContent value="organization" className="space-y-4">
-            <Card>
-              <CardHeader>
-                <CardTitle>Organization Details</CardTitle>
-                <CardDescription>Update your organization information</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="orgName">Organization Name</Label>
-                  <Input
-                    id="orgName"
-                    value={orgName}
-                    onChange={(e) => setOrgName(e.target.value)}
-                    placeholder="My Organization"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="orgType">Organization Type</Label>
-                  <Select value={orgType} onValueChange={(val) => setOrgType(val as any)}>
-                    <SelectTrigger id="orgType">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="home">Home</SelectItem>
-                      <SelectItem value="church">Church</SelectItem>
-                      <SelectItem value="small_business">Small Business</SelectItem>
-                      <SelectItem value="other">Other</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="orgAddress">Address (Optional)</Label>
-                  <Textarea
-                    id="orgAddress"
-                    value={orgAddress}
-                    onChange={(e) => setOrgAddress(e.target.value)}
-                    placeholder="123 Main St, City, State ZIP"
-                    rows={3}
-                  />
-                </div>
-                <Button onClick={handleSaveOrganization}>
-                  <Save className="h-4 w-4 mr-2" />
-                  Save Changes
-                </Button>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          {/* Data Tab */}
-          <TabsContent value="data" className="space-y-4">
-            <Card>
-              <CardHeader>
-                <CardTitle>Backup and restore</CardTitle>
-                <CardDescription>
-                  Your data lives in this browser and nowhere else. Clearing site data deletes it. A
-                  backup captures everything — every property, item, photo and document — and is the
-                  only way to move your data to another browser or machine.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-4">
-                <div className="flex flex-wrap gap-2">
-                  <Button onClick={handleDownloadBackup}>
-                    <DatabaseBackup className="h-4 w-4 mr-2" />
-                    Download backup
-                  </Button>
-                  <Button
-                    variant="outline"
-                    disabled={isRestoring}
-                    onClick={() => backupInputRef.current?.click()}
-                  >
-                    <Upload className="h-4 w-4 mr-2" />
-                    {isRestoring ? 'Restoring…' : 'Restore from backup'}
-                  </Button>
-                  <input
-                    ref={backupInputRef}
-                    type="file"
-                    accept="application/json,.json"
-                    className="hidden"
-                    aria-label="Choose a backup file to restore"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) void handleRestoreBackup(file);
-                    }}
-                  />
-                </div>
-                <p className="text-sm text-muted-foreground">
-                  Restoring replaces everything currently stored. The file also contains account
-                  records, so keep it somewhere private.
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Export Data</CardTitle>
-                <CardDescription>
-                  A spreadsheet of items, locations and categories for this property. Useful for
-                  reports — for a complete copy of your data, use the backup above.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Button onClick={handleExportData}>
-                  <Download className="h-4 w-4 mr-2" />
-                  Export to Excel
-                </Button>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Import Data</CardTitle>
-                <CardDescription>Bulk import items from an Excel file</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Button onClick={() => navigate('/items')} variant="outline">
-                  <Upload className="h-4 w-4 mr-2" />
-                  Go to Import Page
-                </Button>
-              </CardContent>
-            </Card>
-
-            <Card className="border-destructive">
-              <CardHeader>
-                <CardTitle className="text-destructive">Danger Zone</CardTitle>
-                <CardDescription>
-                  Irreversible actions that will permanently delete data
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Button variant="destructive" onClick={handleClearData}>
-                  Clear All Data
-                </Button>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          {/* Security Tab */}
           <TabsContent value="appearance" className="space-y-4">
             <AppearanceSettings />
           </TabsContent>
 
-          <TabsContent value="security" className="space-y-4">
-            <Card>
-              <CardHeader>
-                <CardTitle>Security Preferences</CardTitle>
-                <CardDescription>Configure security and authentication settings</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex items-start gap-4 p-4 border rounded-lg">
-                  <Shield className="h-5 w-5 text-primary mt-1" />
-                  <div className="flex-1">
-                    <h4 className="font-semibold text-foreground mb-1">Authentication Provider</h4>
-                    <p className="text-sm text-muted-foreground mb-2">
-                      Currently using localStorage authentication (prototype mode)
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      For production deployments, configure a custom authentication provider. See{' '}
-                      <code className="bg-muted px-1 py-0.5 rounded">docs/AUTH_PROVIDERS.md</code>{' '}
-                      for details.
-                    </p>
-                  </div>
-                </div>
+          {isAdmin && (
+            <>
+              {/* Users Tab */}
+              <TabsContent value="users" className="space-y-4">
+                <Card>
+                  <CardHeader>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <CardTitle>User Management</CardTitle>
+                        <CardDescription>
+                          Invite users and manage their roles and permissions
+                        </CardDescription>
+                      </div>
+                      <InviteUserDialog />
+                    </div>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    {users.length === 0 ? (
+                      <div className="text-center py-12">
+                        <p className="text-muted-foreground">
+                          No users found. Invite your first user to get started.
+                        </p>
+                      </div>
+                    ) : (
+                      users.map((usr) => {
+                        const role = getUserRole(usr.id, currentOrg.id);
+                        return <UserCard key={usr.id} user={usr} userRole={role} />;
+                      })
+                    )}
+                  </CardContent>
+                </Card>
 
-                <div className="flex items-start gap-4 p-4 border rounded-lg">
-                  <Shield className="h-5 w-5 text-primary mt-1" />
-                  <div className="flex-1">
-                    <h4 className="font-semibold text-foreground mb-1">
-                      Role-Based Access Control
-                    </h4>
-                    <p className="text-sm text-muted-foreground">
-                      Roles are stored separately from user profiles for security. All permission
-                      checks are enforced on both client and server (when using backend).
-                    </p>
-                  </div>
-                </div>
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Role Permissions</CardTitle>
+                    <CardDescription>Overview of what each role can do</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-4">
+                      <div className="border-l-4 border-primary pl-4">
+                        <h4 className="font-semibold text-foreground">Admin</h4>
+                        <p className="text-sm text-muted-foreground">
+                          Full control - manage users, delete items, edit all settings
+                        </p>
+                      </div>
+                      <div className="border-l-4 border-blue-500 pl-4">
+                        <h4 className="font-semibold text-foreground">Manager</h4>
+                        <p className="text-sm text-muted-foreground">
+                          Edit access - add/edit/archive items, manage locations & categories
+                        </p>
+                      </div>
+                      <div className="border-l-4 border-green-500 pl-4">
+                        <h4 className="font-semibold text-foreground">Contributor</h4>
+                        <p className="text-sm text-muted-foreground">
+                          Add items only - create items and upload photos
+                        </p>
+                      </div>
+                      <div className="border-l-4 border-gray-500 pl-4">
+                        <h4 className="font-semibold text-foreground">Viewer</h4>
+                        <p className="text-sm text-muted-foreground">
+                          Read-only - view items and export data
+                        </p>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              </TabsContent>
 
-                <div className="flex items-start gap-4 p-4 border rounded-lg">
-                  <Shield className="h-5 w-5 text-primary mt-1" />
-                  <div className="flex-1">
-                    <h4 className="font-semibold text-foreground mb-1">Data Storage</h4>
+              {/* Organization Tab */}
+              <TabsContent value="organization" className="space-y-4">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Organization Details</CardTitle>
+                    <CardDescription>Update your organization information</CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="orgName">Organization Name</Label>
+                      <Input
+                        id="orgName"
+                        value={orgName}
+                        onChange={(e) => setOrgName(e.target.value)}
+                        placeholder="My Organization"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="orgType">Organization Type</Label>
+                      <Select value={orgType} onValueChange={(val) => setOrgType(val as any)}>
+                        <SelectTrigger id="orgType">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="home">Home</SelectItem>
+                          <SelectItem value="church">Church</SelectItem>
+                          <SelectItem value="small_business">Small Business</SelectItem>
+                          <SelectItem value="other">Other</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="orgAddress">Address (Optional)</Label>
+                      <Textarea
+                        id="orgAddress"
+                        value={orgAddress}
+                        onChange={(e) => setOrgAddress(e.target.value)}
+                        placeholder="123 Main St, City, State ZIP"
+                        rows={3}
+                      />
+                    </div>
+                    <Button onClick={handleSaveOrganization}>
+                      <Save className="h-4 w-4 mr-2" />
+                      Save Changes
+                    </Button>
+                  </CardContent>
+                </Card>
+              </TabsContent>
+
+              {/* Data Tab */}
+              <TabsContent value="data" className="space-y-4">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Backup and restore</CardTitle>
+                    <CardDescription>
+                      Your data lives in this browser and nowhere else. Clearing site data deletes
+                      it. A backup captures everything — every property, item, photo and document —
+                      and is the only way to move your data to another browser or machine.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="flex flex-col gap-4">
+                    <div className="flex flex-wrap gap-2">
+                      <Button onClick={handleDownloadBackup}>
+                        <DatabaseBackup className="h-4 w-4 mr-2" />
+                        Download backup
+                      </Button>
+                      <Button
+                        variant="outline"
+                        disabled={isRestoring}
+                        onClick={() => backupInputRef.current?.click()}
+                      >
+                        <Upload className="h-4 w-4 mr-2" />
+                        {isRestoring ? 'Restoring…' : 'Restore from backup'}
+                      </Button>
+                      <input
+                        ref={backupInputRef}
+                        type="file"
+                        accept="application/json,.json"
+                        className="hidden"
+                        aria-label="Choose a backup file to restore"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) void handleRestoreBackup(file);
+                        }}
+                      />
+                    </div>
                     <p className="text-sm text-muted-foreground">
-                      Data is currently stored locally in your browser. For production use with
-                      multiple users, integrate with a backend database.
+                      Restoring replaces everything currently stored. The file also contains account
+                      records, so keep it somewhere private.
                     </p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Export Data</CardTitle>
+                    <CardDescription>
+                      A spreadsheet of items, locations and categories for this property. Useful for
+                      reports — for a complete copy of your data, use the backup above.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <Button onClick={handleExportData}>
+                      <Download className="h-4 w-4 mr-2" />
+                      Export to Excel
+                    </Button>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Import Data</CardTitle>
+                    <CardDescription>Bulk import items from an Excel file</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <Button onClick={() => navigate('/items')} variant="outline">
+                      <Upload className="h-4 w-4 mr-2" />
+                      Go to Import Page
+                    </Button>
+                  </CardContent>
+                </Card>
+
+                <Card className="border-destructive">
+                  <CardHeader>
+                    <CardTitle className="text-destructive">Danger Zone</CardTitle>
+                    <CardDescription>
+                      Irreversible actions that will permanently delete data
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <Button variant="destructive" onClick={handleClearData}>
+                      Clear All Data
+                    </Button>
+                  </CardContent>
+                </Card>
+              </TabsContent>
+
+              {/* Security Tab */}
+              <TabsContent value="security" className="space-y-4">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Security Preferences</CardTitle>
+                    <CardDescription>
+                      Configure security and authentication settings
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="flex items-start gap-4 p-4 border rounded-lg">
+                      <Shield className="h-5 w-5 text-primary mt-1" />
+                      <div className="flex-1">
+                        <h4 className="font-semibold text-foreground mb-1">
+                          Authentication Provider
+                        </h4>
+                        <p className="text-sm text-muted-foreground mb-2">
+                          Currently using localStorage authentication (prototype mode)
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          For production deployments, configure a custom authentication provider.
+                          See{' '}
+                          <code className="bg-muted px-1 py-0.5 rounded">
+                            docs/AUTH_PROVIDERS.md
+                          </code>{' '}
+                          for details.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-start gap-4 p-4 border rounded-lg">
+                      <Shield className="h-5 w-5 text-primary mt-1" />
+                      <div className="flex-1">
+                        <h4 className="font-semibold text-foreground mb-1">
+                          Role-Based Access Control
+                        </h4>
+                        <p className="text-sm text-muted-foreground">
+                          Roles are stored separately from user profiles for security. All
+                          permission checks are enforced on both client and server (when using
+                          backend).
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-start gap-4 p-4 border rounded-lg">
+                      <Shield className="h-5 w-5 text-primary mt-1" />
+                      <div className="flex-1">
+                        <h4 className="font-semibold text-foreground mb-1">Data Storage</h4>
+                        <p className="text-sm text-muted-foreground">
+                          Data is currently stored locally in your browser. For production use with
+                          multiple users, integrate with a backend database.
+                        </p>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              </TabsContent>
+            </>
+          )}
         </Tabs>
       </div>
     </div>
