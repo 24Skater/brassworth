@@ -64,6 +64,12 @@ if (!Element.prototype.hasPointerCapture) {
 if (!Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = () => {};
 }
+// Popovers (Combobox, DatePicker) measure themselves with ResizeObserver.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
 
 // jsdom ships no IntersectionObserver. Components that lazy-load on scroll ask
 // for one at mount, so give them a stub that reports the element as visible

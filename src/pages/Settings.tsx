@@ -21,7 +21,10 @@ import { UserCard } from '@/components/users/UserCard';
 import { InviteUserDialog } from '@/components/users/InviteUserDialog';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { AppearanceSettings } from '@/components/settings/AppearanceSettings';
-import { ArrowLeft, Save, Download, Upload, Shield, DatabaseBackup } from 'lucide-react';
+import { ArrowLeft, Save, Download, Upload, DatabaseBackup } from 'lucide-react';
+import { AccountSettings } from '@/components/settings/AccountSettings';
+import { Combobox } from '@/components/ui/combobox';
+import { DEFAULT_CURRENCY, currencyCodes } from '@/lib/money';
 import { toast } from 'sonner';
 import * as XLSX from 'xlsx';
 import { storage } from '@/lib/storage';
@@ -42,6 +45,7 @@ export default function Settings() {
   const [orgName, setOrgName] = useState('');
   const [orgType, setOrgType] = useState<'home' | 'church' | 'small_business' | 'other'>('home');
   const [orgAddress, setOrgAddress] = useState('');
+  const [orgCurrency, setOrgCurrency] = useState(DEFAULT_CURRENCY);
 
   useEffect(() => {
     if (!user) {
@@ -58,6 +62,7 @@ export default function Settings() {
     setOrgName(currentOrg.name);
     setOrgType(currentOrg.type);
     setOrgAddress(currentOrg.address || '');
+    setOrgCurrency(currentOrg.currency || DEFAULT_CURRENCY);
   }, [user, currentOrg, navigate]);
 
   const handleSaveOrganization = async () => {
@@ -68,6 +73,7 @@ export default function Settings() {
         name: orgName,
         type: orgType,
         address: orgAddress,
+        currency: orgCurrency,
       });
       toast.success('Organization settings updated');
     } catch (error) {
@@ -235,17 +241,21 @@ export default function Settings() {
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className={isAdmin ? 'grid w-full grid-cols-5' : 'grid w-full grid-cols-1'}>
+          <TabsList className={isAdmin ? 'grid w-full grid-cols-5' : 'grid w-full grid-cols-2'}>
             {isAdmin && (
               <>
                 <TabsTrigger value="users">Users</TabsTrigger>
                 <TabsTrigger value="organization">Organization</TabsTrigger>
                 <TabsTrigger value="data">Data</TabsTrigger>
-                <TabsTrigger value="security">Security</TabsTrigger>
               </>
             )}
+            <TabsTrigger value="account">Account</TabsTrigger>
             <TabsTrigger value="appearance">Appearance</TabsTrigger>
           </TabsList>
+
+          <TabsContent value="account" className="space-y-4">
+            <AccountSettings />
+          </TabsContent>
 
           <TabsContent value="appearance" className="space-y-4">
             <AppearanceSettings />
@@ -360,6 +370,20 @@ export default function Settings() {
                         rows={3}
                       />
                     </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="orgCurrency">Currency</Label>
+                      <Combobox
+                        id="orgCurrency"
+                        options={currencyCodes().map((code) => ({ value: code, label: code }))}
+                        value={orgCurrency}
+                        onValueChange={(code) => setOrgCurrency(code || DEFAULT_CURRENCY)}
+                        searchPlaceholder="Search currencies"
+                      />
+                      <p className="text-sm text-muted-foreground">
+                        Changes the symbol prices are shown with, for everyone on this property.
+                        Amounts are not converted.
+                      </p>
+                    </div>
                     <Button onClick={handleSaveOrganization}>
                       <Save className="h-4 w-4 mr-2" />
                       Save Changes
@@ -452,64 +476,6 @@ export default function Settings() {
                     <Button variant="destructive" onClick={handleClearData}>
                       Clear All Data
                     </Button>
-                  </CardContent>
-                </Card>
-              </TabsContent>
-
-              {/* Security Tab */}
-              <TabsContent value="security" className="space-y-4">
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Security Preferences</CardTitle>
-                    <CardDescription>
-                      Configure security and authentication settings
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    <div className="flex items-start gap-4 p-4 border rounded-lg">
-                      <Shield className="h-5 w-5 text-primary mt-1" />
-                      <div className="flex-1">
-                        <h4 className="font-semibold text-foreground mb-1">
-                          Authentication Provider
-                        </h4>
-                        <p className="text-sm text-muted-foreground mb-2">
-                          Currently using localStorage authentication (prototype mode)
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          For production deployments, configure a custom authentication provider.
-                          See{' '}
-                          <code className="bg-muted px-1 py-0.5 rounded">
-                            docs/AUTH_PROVIDERS.md
-                          </code>{' '}
-                          for details.
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-start gap-4 p-4 border rounded-lg">
-                      <Shield className="h-5 w-5 text-primary mt-1" />
-                      <div className="flex-1">
-                        <h4 className="font-semibold text-foreground mb-1">
-                          Role-Based Access Control
-                        </h4>
-                        <p className="text-sm text-muted-foreground">
-                          Roles are stored separately from user profiles for security. All
-                          permission checks are enforced on both client and server (when using
-                          backend).
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-start gap-4 p-4 border rounded-lg">
-                      <Shield className="h-5 w-5 text-primary mt-1" />
-                      <div className="flex-1">
-                        <h4 className="font-semibold text-foreground mb-1">Data Storage</h4>
-                        <p className="text-sm text-muted-foreground">
-                          Data is currently stored locally in your browser. For production use with
-                          multiple users, integrate with a backend database.
-                        </p>
-                      </div>
-                    </div>
                   </CardContent>
                 </Card>
               </TabsContent>

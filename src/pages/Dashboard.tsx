@@ -23,8 +23,10 @@ import { Package, MapPin, FolderOpen, FileDown } from 'lucide-react';
 import { Navigation } from '@/components/Navigation';
 import { DashboardSkeleton } from '@/components/common/Skeletons';
 import { Item, Location, Category } from '@/types';
+import { useMoney } from '@/hooks/useMoney';
 
 export default function Dashboard() {
+  const money = useMoney();
   const { user, isLoading } = useAuth();
   const { currentOrg } = useOrganization();
   const navigate = useNavigate();
@@ -149,7 +151,7 @@ export default function Dashboard() {
                   <Package className="h-4 w-4 text-muted-foreground" />
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold">${totalValue.toFixed(2)}</div>
+                  <div className="text-2xl font-bold">{money(totalValue)}</div>
                 </CardContent>
               </Card>
 
@@ -159,7 +161,7 @@ export default function Dashboard() {
                   <Package className="h-4 w-4 text-muted-foreground" />
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold">${estimatedValue.toFixed(2)}</div>
+                  <div className="text-2xl font-bold">{money(estimatedValue)}</div>
                 </CardContent>
               </Card>
 
@@ -271,7 +273,7 @@ export default function Dashboard() {
                         <div key={item.id} className="flex justify-between items-center">
                           <span className="text-sm">{item.name}</span>
                           <span className="text-sm text-muted-foreground">
-                            ${item.purchasePrice?.toFixed(2) || '0.00'}
+                            {money(item.purchasePrice ?? 0)}
                           </span>
                         </div>
                       ))}

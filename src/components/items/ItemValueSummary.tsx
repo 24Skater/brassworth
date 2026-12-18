@@ -10,9 +10,7 @@ import {
 } from '@/lib/valuation';
 import type { Item, ItemEvent } from '@/types';
 import { TrendingDown } from 'lucide-react';
-
-const money = (value: number) =>
-  value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+import { useMoney } from '@/hooks/useMoney';
 
 interface Figure {
   label: string;
@@ -25,6 +23,7 @@ interface ItemValueSummaryProps {
 }
 
 export function ItemValueSummary({ itemId }: ItemValueSummaryProps) {
+  const money = useMoney();
   const [item, setItem] = useState<Item | null>(null);
   const [events, setEvents] = useState<ItemEvent[]>([]);
 

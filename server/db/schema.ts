@@ -86,6 +86,8 @@ export const organizations = sqliteTable('organizations', {
   name: text('name').notNull(),
   type: text('type').notNull().default('home'),
   address: text('address'),
+  /** ISO 4217 code the property's amounts are shown in. Symbol only; never converted. */
+  currency: text('currency'),
   ...timestamps,
 });
 

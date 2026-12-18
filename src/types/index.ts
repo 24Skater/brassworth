@@ -36,6 +36,8 @@ export interface Organization {
   name: string;
   type: 'home' | 'church' | 'small_business' | 'other';
   address?: string;
+  /** ISO 4217 code amounts are shown in. Symbol only; never converted. */
+  currency?: string;
   createdAt: string;
   updatedAt: string;
 }

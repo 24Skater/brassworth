@@ -1,9 +1,7 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { Breakdown } from '@/lib/reporting';
-
-const money = (value: number) =>
-  value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+import { useMoney } from '@/hooks/useMoney';
 
 interface BreakdownListProps {
   rows: Breakdown[];
@@ -11,6 +9,7 @@ interface BreakdownListProps {
 }
 
 function BreakdownList({ rows, emptyMessage }: BreakdownListProps) {
+  const money = useMoney();
   if (rows.length === 0) {
     return <p className="text-sm text-muted-foreground">{emptyMessage}</p>;
   }

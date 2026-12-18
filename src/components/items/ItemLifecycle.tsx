@@ -34,6 +34,7 @@ import {
 import type { ItemEvent, ItemEventType } from '@/types';
 import { toast } from 'sonner';
 import { History, Plus } from 'lucide-react';
+import { useMoney } from '@/hooks/useMoney';
 
 /** Event types that ask for a person or company. */
 const NEEDS_COUNTERPARTY: ReadonlySet<ItemEventType> = new Set<ItemEventType>([
@@ -72,6 +73,7 @@ interface ItemLifecycleProps {
 }
 
 export function ItemLifecycle({ itemId, organizationId }: ItemLifecycleProps) {
+  const money = useMoney();
   const [events, setEvents] = useState<ItemEvent[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -181,8 +183,8 @@ export function ItemLifecycle({ itemId, organizationId }: ItemLifecycleProps) {
         {(costs.repairTotal > 0 || costs.saleAmount !== undefined || costs.loanCount > 0) && (
           <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted-foreground">
             {costs.loanCount > 0 && <span>Lent out {costs.loanCount}×</span>}
-            {costs.repairTotal > 0 && <span>Repairs: {costs.repairTotal.toFixed(2)}</span>}
-            {costs.saleAmount !== undefined && <span>Sold for {costs.saleAmount.toFixed(2)}</span>}
+            {costs.repairTotal > 0 && <span>Repairs: {money(costs.repairTotal)}</span>}
+            {costs.saleAmount !== undefined && <span>Sold for {money(costs.saleAmount)}</span>}
           </div>
         )}
 
@@ -200,7 +202,7 @@ export function ItemLifecycle({ itemId, organizationId }: ItemLifecycleProps) {
                 <span className="flex-1">
                   <span className="font-medium">{describeEvent(event)}</span>
                   {typeof event.amount === 'number' && (
-                    <span className="text-muted-foreground"> · {event.amount.toFixed(2)}</span>
+                    <span className="text-muted-foreground"> · {money(event.amount)}</span>
                   )}
                   {event.note && <span className="block text-muted-foreground">{event.note}</span>}
                 </span>

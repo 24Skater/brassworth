@@ -301,3 +301,37 @@ describe('migrate', () => {
     expect(columns).toEqual(expect.arrayContaining(['purchase_location', 'purchase_source_name']));
   });
 });
+
+describe('property settings', () => {
+  it('updates only the fields sent, so a currency change keeps the property type', async () => {
+    const cookie = await signUp('owner@example.com');
+    const created = await app.request('/api/orgs', {
+      method: 'POST',
+      headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'St Mary', type: 'church' }),
+    });
+    const orgId = ((await json(created)).organization as { id: string }).id;
+
+    const res = await app.request(`/api/orgs/${orgId}`, {
+      method: 'PATCH',
+      headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ currency: 'EUR' }),
+    });
+
+    expect(res.status).toBe(200);
+    expect((await json(res)).organization).toMatchObject({ type: 'church', currency: 'EUR' });
+  });
+
+  it('refuses a currency that is not an ISO code', async () => {
+    const cookie = await signUp('owner@example.com');
+    const orgId = await createOrg(cookie);
+
+    const res = await app.request(`/api/orgs/${orgId}`, {
+      method: 'PATCH',
+      headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ currency: '<script>' }),
+    });
+
+    expect(res.status).toBe(400);
+  });
+});
