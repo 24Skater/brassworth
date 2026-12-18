@@ -15,6 +15,12 @@ import {
   type Palette,
 } from '@/lib/theme/palette';
 
+function preset(name: string): Palette {
+  const found = PRESETS.find((p) => p.name === name);
+  if (!found) throw new Error(`No preset ${name}`);
+  return found.palette;
+}
+
 /** Every fill/text pair the stylesheet promises is readable. */
 const PAIRS = [
   ['--primary', '--primary-foreground'],
@@ -54,7 +60,7 @@ describe('palette derivation', () => {
   });
 
   it('defines every variable the stylesheet does', () => {
-    const vars = deriveVariables(PRESETS[0]!.palette, 'light');
+    const vars = deriveVariables(preset('Workshop'), 'light');
     expect(Object.keys(vars)).toEqual(
       expect.arrayContaining(['--ring', '--input', '--popover', '--sidebar-ring'])
     );
@@ -65,7 +71,9 @@ describe('palette derivation', () => {
     // Whole-number HSL drifts a channel by a step or two, never more.
     const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
     const back = channels(hslToHex(hexToHsl('#1d5fa8')));
-    channels('#1d5fa8').forEach((c, i) => expect(Math.abs(c - back[i]!)).toBeLessThanOrEqual(3));
+    channels('#1d5fa8').forEach((c, i) =>
+      expect(Math.abs(c - (back[i] ?? 0))).toBeLessThanOrEqual(3)
+    );
   });
 });
 
@@ -74,11 +82,11 @@ describe('palette validation', () => {
     expect(isPalette({ primary: '#fff', accent: '#000000', neutral: '#000000' })).toBe(false);
     expect(isPalette({ primary: 'red', accent: '#000000', neutral: '#000000' })).toBe(false);
     expect(isPalette(null)).toBe(false);
-    expect(isPalette(PRESETS[1]!.palette)).toBe(true);
+    expect(isPalette(preset('Harbor'))).toBe(true);
   });
 
   it('refuses a primary that would pass for the delete colour', () => {
-    const lookalike = { ...PRESETS[0]!.palette, primary: '#8b2323' };
+    const lookalike = { ...preset('Workshop'), primary: '#8b2323' };
     expect(paletteProblem(lookalike)).toMatch(/delete colour/);
   });
 
@@ -94,8 +102,8 @@ describe('palette storage and application', () => {
   });
 
   it('saves, loads and clears', () => {
-    savePalette(PRESETS[1]!.palette);
-    expect(loadPalette()).toEqual(PRESETS[1]!.palette);
+    savePalette(preset('Harbor'));
+    expect(loadPalette()).toEqual(preset('Harbor'));
     savePalette(null);
     expect(loadPalette()).toBeNull();
   });
@@ -108,13 +116,13 @@ describe('palette storage and application', () => {
   });
 
   it('injects one style element for both modes and removes it on reset', () => {
-    applyPalette(PRESETS[1]!.palette);
-    applyPalette(PRESETS[2]!.palette);
+    applyPalette(preset('Harbor'));
+    applyPalette(preset('Orchard'));
 
     const styles = document.querySelectorAll('style#brassworth-palette');
     expect(styles).toHaveLength(1);
-    expect(styles[0]!.textContent).toContain(':root {');
-    expect(styles[0]!.textContent).toContain('.dark {');
+    expect(styles[0]?.textContent).toContain(':root {');
+    expect(styles[0]?.textContent).toContain('.dark {');
 
     applyPalette(null);
     expect(document.getElementById('brassworth-palette')).toBeNull();

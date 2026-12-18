@@ -20,6 +20,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { UserCard } from '@/components/users/UserCard';
 import { InviteUserDialog } from '@/components/users/InviteUserDialog';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { AppearanceSettings } from '@/components/settings/AppearanceSettings';
 import { ArrowLeft, Save, Download, Upload, Shield, DatabaseBackup } from 'lucide-react';
 import { toast } from 'sonner';
 import * as XLSX from 'xlsx';
@@ -237,11 +238,12 @@ export default function Settings() {
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="grid w-full grid-cols-4">
+          <TabsList className="grid w-full grid-cols-5">
             <TabsTrigger value="users">Users</TabsTrigger>
             <TabsTrigger value="organization">Organization</TabsTrigger>
             <TabsTrigger value="data">Data</TabsTrigger>
             <TabsTrigger value="security">Security</TabsTrigger>
+            <TabsTrigger value="appearance">Appearance</TabsTrigger>
           </TabsList>
 
           {/* Users Tab */}
@@ -448,6 +450,10 @@ export default function Settings() {
           </TabsContent>
 
           {/* Security Tab */}
+          <TabsContent value="appearance" className="space-y-4">
+            <AppearanceSettings />
+          </TabsContent>
+
           <TabsContent value="security" className="space-y-4">
             <Card>
               <CardHeader>

@@ -27,7 +27,7 @@ describe('Settings', () => {
   it('offers every section', async () => {
     renderPage(<Settings />);
 
-    for (const name of [/users/i, /organization/i, /data/i, /security/i]) {
+    for (const name of [/users/i, /organization/i, /data/i, /security/i, /appearance/i]) {
       expect(await screen.findByRole('tab', { name })).toBeInTheDocument();
     }
   });

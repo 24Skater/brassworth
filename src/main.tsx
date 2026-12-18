@@ -2,7 +2,11 @@ import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { SkipLink } from './components/common/SkipLink';
+import { applyPalette, loadPalette } from './lib/theme/palette';
 import './index.css';
+
+// Before the first render, so a saved palette never flashes the default colours.
+applyPalette(loadPalette());
 
 // Initialize accessibility in development
 if (import.meta.env.DEV) {
