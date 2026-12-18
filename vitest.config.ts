@@ -28,6 +28,8 @@ export default defineConfig({
         // ours. Anything moved out of here and given real logic should be
         // covered like any other file.
         'src/components/ui/**',
+        // Storybook stories are documentation, run by Storybook, not the app.
+        '**/*.stories.tsx',
         // Type-only modules compile to nothing meaningful to execute.
         'src/types/**',
         'src/vite-env.d.ts',

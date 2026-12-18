@@ -54,3 +54,7 @@ logs/
 
 # Stray spreadsheets from manual import/export testing.
 *.xlsx
+
+# Storybook
+storybook-static/
+*storybook.log
