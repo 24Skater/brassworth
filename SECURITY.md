@@ -53,7 +53,7 @@ misunderstood. Brassworth runs in two modes and they are not equivalent.
 | Where data lives                          | Your browser                                     | SQLite on your server                |
 | Is the sign-in screen a security boundary | **No**                                           | Yes                                  |
 | Password storage                          | PBKDF2-SHA256, 100,000 iterations, per-user salt | scrypt at OWASP parameters           |
-| Sign-in rate limiting                     | Yes, in the browser (clearable)                  | **No** — see known gaps              |
+| Sign-in rate limiting                     | Yes, in the browser (clearable)                  | Yes, on the server (in memory)       |
 | Authorisation                             | Decided by the page                              | Checked on the server, every request |
 | Session                                   | Record in browser storage                        | Opaque token in an httpOnly cookie   |
 | Suitable for                              | One person, on a machine they control            | Data that matters                    |
@@ -86,7 +86,7 @@ protect the application.
   does not reveal which email addresses are registered.
 - **Sessions** are opaque 256-bit random tokens. Only the SHA-256 of a token is stored,
   so a database disclosure does not hand over usable sessions. The cookie is
-  `httpOnly`, `SameSite=Lax`, `Path=/`, and marked `Secure` when `NODE_ENV=production`.
+  `httpOnly`, `SameSite=Lax`, `Path=/`, and marked `Secure` when `COOKIE_SECURE=true`.
 - **Every tenant-scoped request** goes through a single guard that looks up membership
   and role server-side. There is no path that trusts a role asserted by the client.
 - **`organizationId` is read from the verified request path, never from the request
@@ -96,8 +96,16 @@ protect the application.
   is information a stranger should not have. This is intentional; a 404 where you
   expected a 403 is not a bug.
 
-> **Set `NODE_ENV=production`.** It is what marks the session cookie `Secure`. Without
-> it you are serving cookies over HTTPS that are not flagged as HTTPS-only.
+- **Sign-in, sign-up and password changes are rate limited** on the server: 5 failed
+  sign-ins per address and email in 15 minutes, 10 sign-ups per address an hour, 5 wrong
+  current passwords per account in 15 minutes. Counters live in memory and reset on restart.
+- **The server sends security headers itself** (a content security policy without
+  `unsafe-eval`, `X-Frame-Options: DENY`, `nosniff`, a `Referrer-Policy`, and HSTS when
+  `COOKIE_SECURE=true`), rejects cross-site form posts, and caps request bodies.
+
+> **Set `COOKIE_SECURE=true` when you serve over HTTPS.** It is what marks the session
+> cookie `Secure`. Without it you are serving cookies over HTTPS that are not flagged as
+> HTTPS-only.
 
 ### scrypt rather than Argon2id
 
@@ -129,10 +137,9 @@ with any one missing, the route reports itself unavailable rather than half-enab
 
 Stated plainly, because a security document that lists only strengths is marketing.
 
-- **No server-side sign-in rate limiting.** The browser-side lockout in local mode does
-  not apply to the API, and the server has no equivalent. If you expose an instance to
-  the internet, put rate limiting in your reverse proxy. This is the most significant
-  open item.
+- **Rate limits are per process and in memory.** They reset when the server restarts
+  and are not shared between instances. Behind a proxy, set `TRUST_PROXY=true` or every
+  visitor shares the proxy's address.
 - **No password reset.** There is no route for it. An account whose password is lost
   needs database access to recover.
 - **No encryption at rest.** The SQLite file is not encrypted, and neither is browser
@@ -145,11 +152,8 @@ Stated plainly, because a security document that lists only strengths is marketi
   why CI blocks on `critical` rather than `high` — blocking on `high` would mean a
   permanently red pipeline that everyone learns to ignore, which is worse than a
   documented exception. Replacing the dependency is tracked work.
-- **No server-side sign-in rate limiting** is the gap above, and
-  `docker-compose.prod.yml` is the supported way to close it: its nginx configuration
-  rate-limits `/api/auth/` to 5 requests a minute with a burst of 3. If you run the
-  plain `docker-compose.yml` behind your own proxy, add the equivalent yourself. See
-  [SELF_HOSTING.md](./docs/SELF_HOSTING.md).
+- **Sign-up is open by default.** Set `ALLOW_SIGNUP=false` on an internet-facing
+  instance once your own account exists.
 - **Photos are stored as data URLs.** In local-first mode they share the browser's
   storage quota, so a large catalogue can fail to save. That is a reliability problem
   rather than a security one, but losing data is losing data.
@@ -164,12 +168,10 @@ Stated plainly, because a security document that lists only strengths is marketi
 
 ## If you self-host
 
-- Set `NODE_ENV=production`.
-- Terminate TLS in front of the container and set `Strict-Transport-Security`,
-  `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and a
-  `Referrer-Policy`. Header configuration is in
-  [SELF_HOSTING.md](./docs/SELF_HOSTING.md), which owns that topic.
-- Add rate limiting at the proxy, given the gap above.
+- Terminate TLS in front of the container and set `COOKIE_SECURE=true`. Behind a proxy,
+  also set `TRUST_PROXY=true`. See [SELF_HOSTING.md](./docs/SELF_HOSTING.md).
+- Set `ALLOW_SIGNUP=false` once your account exists, if the instance is reachable from
+  the internet.
 - Keep the container updated, and take backups — see [BACKUP.md](./docs/BACKUP.md).
 - Do not expose an instance to the internet expecting it to be hardened against a
   determined attacker. It has not been audited.

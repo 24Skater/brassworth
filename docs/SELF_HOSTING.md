@@ -20,16 +20,15 @@ This page owns the environment variables. Backup and restore live in
 | Optional single sign-on           | OIDC with PKCE, off unless you configure it.                                                                                   |
 | Optional vendor catalogue         | A server-held API key for a gear catalogue feed, off unless you configure it.                                                  |
 
-| You do not get      | Why it matters                                                                                                                                                                  |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| HTTPS               | The container speaks plain HTTP on 3000. Terminate TLS in your own proxy. See [Putting it behind HTTPS](#putting-it-behind-https).                                              |
-| A published image   | Nothing is pushed to a registry. You clone the repository and build locally.                                                                                                    |
-| Closed registration | `POST /api/auth/signup` is open to anyone who can reach the app. Do not expose it to the internet unless you are comfortable with that, or put it behind your proxy's own auth. |
-| Invitations         | There is no route to add a second person to a property yet. Treat server mode as single-user with a real boundary.                                                              |
-| Password reset      | There is no reset route and no email. A forgotten password means editing the database.                                                                                          |
-| File storage        | Photos and documents are embedded in records as `data:` URLs, not written to disk as files. A few photos make records large.                                                    |
-| Automatic backups   | Nothing is backed up for you. See [Backup and restore](./BACKUP.md).                                                                                                            |
-| Price watching      | `PRICE_WATCH_ENABLED` is read by the checker but no route calls it. It does nothing today.                                                                                      |
+| You do not get    | Why it matters                                                                                                                     |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| HTTPS             | The container speaks plain HTTP on 3000. Terminate TLS in your own proxy. See [Putting it behind HTTPS](#putting-it-behind-https). |
+| A published image | Nothing is pushed to a registry. You clone the repository and build locally.                                                       |
+| Invitations       | There is no route to add a second person to a property yet. Treat server mode as single-user with a real boundary.                 |
+| Password reset    | There is no reset route and no email. A forgotten password means editing the database.                                             |
+| File storage      | Photos and documents are embedded in records as `data:` URLs, not written to disk as files. A few photos make records large.       |
+| Automatic backups | Nothing is backed up for you. See [Backup and restore](./BACKUP.md).                                                               |
+| Price watching    | `PRICE_WATCH_ENABLED` is read by the checker but no route calls it. It does nothing today.                                         |
 
 ---
 
@@ -122,13 +121,13 @@ effect.
 
 ### Core
 
-| Variable            | Required       | Default                                                                     | What it does                                                                                                         |
-| ------------------- | -------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`      | No             | `file:./data/brassworth.db` (the image sets `file:/app/data/brassworth.db`) | Where the database is. Accepts `file:`, `:memory:` and `libsql://`.                                                  |
-| `PORT`              | No             | `3000`                                                                      | Port the Node process listens on.                                                                                    |
-| `STATIC_ROOT`       | No             | `./dist`                                                                    | Directory the built app is served from. If it does not exist the server logs a warning and serves the API only.      |
-| `NODE_ENV`          | No, but set it | unset                                                                       | `production` is the only value that marks the session cookie `Secure`. See [below](#why-node_envproduction-matters). |
-| `SESSION_TTL_HOURS` | No             | `168`                                                                       | Session lifetime, in hours. Also sets the cookie's `Max-Age`.                                                        |
+| Variable            | Required | Default                                                                     | What it does                                                                                                                |
+| ------------------- | -------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`      | No       | `file:./data/brassworth.db` (the image sets `file:/app/data/brassworth.db`) | Where the database is. Accepts `file:`, `:memory:` and `libsql://`.                                                         |
+| `PORT`              | No       | `3000`                                                                      | Port the Node process listens on.                                                                                           |
+| `STATIC_ROOT`       | No       | `./dist`                                                                    | Directory the built app is served from. If it does not exist the server logs a warning and serves the API only.             |
+| `NODE_ENV`          | No       | unset                                                                       | Set to `production` by the image. Does not affect cookies; see `COOKIE_SECURE` and [below](#secure-cookies-and-plain-http). |
+| `SESSION_TTL_HOURS` | No       | `168`                                                                       | Session lifetime, in hours. Also sets the cookie's `Max-Age`.                                                               |
 
 ### Sign-up, proxy and privacy
 
@@ -187,27 +186,17 @@ block yourself if you want them.
 
 ---
 
-## Why `NODE_ENV=production` matters
+## Secure cookies and plain HTTP
 
-The server marks the session cookie `Secure` if and only if `NODE_ENV` is
-exactly `production`:
+The server marks the session cookie `Secure` if and only if `COOKIE_SECURE` is
+exactly `true`. `Secure` tells the browser never to send the cookie over plain
+HTTP, so set it whenever the app is served over HTTPS. `docker-compose.prod.yml`
+sets it for you.
 
-```ts
-secureCookies: process.env.NODE_ENV === 'production',
-```
-
-`Secure` tells the browser never to send the cookie over plain HTTP. Without it,
-a deployment sitting behind HTTPS is still handing out cookies that would travel
-in the clear the moment anything reaches it over `http://`. The shipped compose
-file sets it for you. If you write your own `docker run`, set it yourself.
-
-The trade-off cuts the other way on a LAN. A browser will not store a `Secure`
-cookie from `http://192.168.1.50:3000`, so sign-in appears to do nothing.
-`http://localhost:3000` works because browsers treat localhost as a trustworthy
-origin. Either put the app behind HTTPS, or, for a throwaway LAN trial only,
-override `NODE_ENV` to `development` and accept a cookie that is not marked
-`Secure`. `NODE_ENV` is not read anywhere else in the server, so nothing else
-changes.
+Leave it unset for plain-HTTP use on a LAN. A browser will not store a `Secure`
+cookie from `http://192.168.1.50:3000`, so sign-in would appear to do nothing.
+`http://localhost:3000` works either way, because browsers treat localhost as a
+trustworthy origin.
 
 ---
 
@@ -233,17 +222,16 @@ docker compose -f docker-compose.prod.yml up -d --build
 
 That gives you the HTTP-to-HTTPS redirect, HSTS, `X-Frame-Options`,
 `X-Content-Type-Options`, a `Referrer-Policy`, a content security policy, and
-**sign-in rate limiting at 5 requests a minute with a burst of 3**. That last one
-matters: the server does not rate-limit sign-in itself, so on a published
-instance this proxy is the only thing between you and credential stuffing.
+**sign-in rate limiting at 5 requests a minute with a burst of 3** on top of the
+server's own limits. The security headers come from the app itself.
 
 `ssl/` and `logs/` are gitignored. Never commit a private key.
 
 ### With your own proxy
 
-Run the ordinary `docker-compose.yml` and point your proxy at port 3000. Copy the
-header and `limit_req` blocks out of `nginx.prod.conf` — particularly the
-sign-in rate limit, which you would otherwise be running without.
+Run the ordinary `docker-compose.yml` and point your proxy at port 3000. Set `COOKIE_SECURE=true` and `TRUST_PROXY=true`, and make
+sure your proxy overwrites `X-Forwarded-For` rather than appending to it. The
+`limit_req` block in `nginx.prod.conf` is a useful extra layer.
 
 First, stop publishing the port to the world. If the proxy runs on the same
 host, bind the container to loopback in `docker-compose.yml`:
@@ -314,7 +302,7 @@ server {
 ```
 
 The app does not read `X-Forwarded-Proto` today; whether the cookie is `Secure`
-depends only on `NODE_ENV`. The headers are still worth setting for anything
+depends only on `COOKIE_SECURE`. The headers are still worth setting for anything
 downstream that does read them.
 
 ### Headers worth setting, and why
@@ -506,7 +494,7 @@ does not make an install compliant with any law.
   reach you, not the app, so give them a way to.
 - **Decide backup retention.** Deleted data persists in backups until they expire. Pick
   a period and keep to it. See [Backup and restore](./BACKUP.md).
-- **Use HTTPS and set `COOKIE_SECURE=true`.** Also set `NODE_ENV=production`.
+- **Use HTTPS and set `COOKIE_SECURE=true`.**
 - **Consider `ALLOW_SIGNUP=false`** on any install reachable from the internet, once
   your own accounts exist.
 - **Set `TRUST_PROXY=true`** if you run behind a reverse proxy, or rate limits will
@@ -542,10 +530,11 @@ unless you also change the port mapping and the health check target.
 
 ### Signed in, nothing happens, back at the sign-in screen
 
-Almost always the `Secure` cookie. You are reaching the app over plain HTTP at
-something other than `localhost`, so the browser discards the session cookie.
-Put it behind HTTPS, or override `NODE_ENV` for a LAN-only trial. See
-[Why `NODE_ENV=production` matters](#why-node_envproduction-matters).
+Almost always the `Secure` cookie. `COOKIE_SECURE=true` is set but you are
+reaching the app over plain HTTP at something other than `localhost`, so the
+browser discards the session cookie. Put it behind HTTPS, or unset
+`COOKIE_SECURE` for plain-HTTP LAN use. See
+[Secure cookies and plain HTTP](#secure-cookies-and-plain-http).
 
 ### Cannot create an account
 
