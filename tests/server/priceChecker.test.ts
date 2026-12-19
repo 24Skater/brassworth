@@ -2,6 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { extractJsonLd, findStructuredPrice } from '../../server/prices/structured';
 import { blocksEverything, isAllowed, parseRobots } from '../../server/prices/robots';
 import { HostThrottle, PriceChecker, isPriceWatchEnabled } from '../../server/prices/checker';
+import { isPrivateAddress, readCapped, type LookupFn } from '../../server/prices/safeFetch';
+
+// Tests never touch real DNS: every name resolves to a documentation-safe public address
+// unless a test says otherwise.
+const publicLookup: LookupFn = async () => [{ address: '93.184.216.34', family: 4 }];
 
 const page = (jsonLd: unknown) =>
   `<html><head><script type="application/ld+json">${JSON.stringify(jsonLd)}</script></head><body>Price: $999.99</body></html>`;
@@ -170,12 +175,13 @@ describe('isPriceWatchEnabled', () => {
 });
 
 describe('PriceChecker', () => {
-  function checkerWith(handler: (url: string) => Response) {
+  function checkerWith(handler: (url: string) => Response, lookup: LookupFn = publicLookup) {
     return new PriceChecker({
       fetchImpl: (async (input: Parameters<typeof fetch>[0]) =>
         handler(typeof input === 'string' ? input : String(input))) as typeof fetch,
       throttle: new HostThrottle(0),
       now: () => 1_000_000,
+      lookup,
     });
   }
 
@@ -255,6 +261,7 @@ describe('PriceChecker', () => {
       }) as typeof fetch,
       throttle,
       now: () => clock,
+      lookup: publicLookup,
     });
 
     expect((await checker.check('https://example.com/a')).status).toBe('ok');
@@ -262,5 +269,140 @@ describe('PriceChecker', () => {
     clock = 2_000;
     const second = await checker.check('https://example.com/b');
     expect(second).toMatchObject({ status: 'throttled' });
+  });
+
+  describe('private network guard', () => {
+    const product = page({ '@type': 'Product', offers: { price: '10.00' } });
+    const fetched: string[] = [];
+    const recording = (handler: (url: string) => Response) => (url: string) => {
+      fetched.push(url);
+      return handler(url);
+    };
+
+    it.each([
+      'https://127.0.0.1/drill',
+      'https://10.0.0.5/drill',
+      'https://192.168.1.1/admin',
+      'https://169.254.169.254/latest/meta-data/',
+      'https://[::1]/drill',
+      'https://[::ffff:127.0.0.1]/drill',
+    ])('refuses %s without fetching anything', async (address) => {
+      fetched.length = 0;
+      const checker = checkerWith(recording(() => ok(product)));
+
+      expect(await checker.check(address)).toMatchObject({ status: 'refused' });
+      expect(fetched).toEqual([]);
+    });
+
+    it('refuses a name that resolves to a private address', async () => {
+      fetched.length = 0;
+      const checker = checkerWith(
+        recording(() => ok(product)),
+        async () => [{ address: '192.168.0.10', family: 4 }]
+      );
+
+      expect(await checker.check('https://router.example/drill')).toMatchObject({
+        status: 'refused',
+      });
+      expect(fetched).toEqual([]);
+    });
+
+    it('refuses when any one of several addresses is private', async () => {
+      const checker = checkerWith(
+        () => ok(product),
+        async () => [
+          { address: '93.184.216.34', family: 4 },
+          { address: '10.1.2.3', family: 4 },
+        ]
+      );
+
+      expect((await checker.check('https://mixed.example/drill')).status).toBe('refused');
+    });
+
+    it('re-checks a redirect and will not follow it into the local network', async () => {
+      fetched.length = 0;
+      const checker = checkerWith(
+        recording((url) => {
+          if (url.endsWith('/robots.txt')) return new Response('', { status: 404 });
+          if (url.startsWith('https://shop.example/'))
+            return new Response('', {
+              status: 302,
+              headers: { location: 'https://169.254.169.254/latest/meta-data/' },
+            });
+          return ok(product);
+        })
+      );
+
+      expect(await checker.check('https://shop.example/drill')).toMatchObject({
+        status: 'refused',
+      });
+      expect(fetched.some((url) => url.includes('169.254'))).toBe(false);
+    });
+
+    it('still follows an ordinary redirect to a public page', async () => {
+      const checker = checkerWith((url) => {
+        if (url.endsWith('/robots.txt')) return new Response('', { status: 404 });
+        if (url === 'https://shop.example/drill')
+          return new Response('', { status: 301, headers: { location: '/products/drill' } });
+        return ok(product);
+      });
+
+      expect(await checker.check('https://shop.example/drill')).toMatchObject({
+        status: 'ok',
+        price: { amount: 10 },
+      });
+    });
+
+    it('gives up after too many redirects', async () => {
+      let n = 0;
+      const checker = checkerWith((url) =>
+        url.endsWith('/robots.txt')
+          ? new Response('', { status: 404 })
+          : new Response('', { status: 302, headers: { location: `/hop${++n}` } })
+      );
+
+      expect((await checker.check('https://loop.example/start')).status).toBe('refused');
+    });
+
+    it('refuses an address carrying a username and password', async () => {
+      const checker = checkerWith(() => ok(product));
+      expect((await checker.check('https://user:pw@shop.example/drill')).status).toBe('refused');
+    });
+  });
+});
+
+describe('isPrivateAddress', () => {
+  it.each([
+    ['127.0.0.1', true],
+    ['10.20.30.40', true],
+    ['172.16.0.1', true],
+    ['172.31.255.255', true],
+    ['192.168.1.1', true],
+    ['169.254.169.254', true],
+    ['100.64.0.1', true],
+    ['0.0.0.0', true],
+    ['::1', true],
+    ['fd00::1', true],
+    ['fe80::1', true],
+    ['::ffff:10.0.0.1', true],
+    ['::ffff:7f00:1', true],
+    ['not-an-ip', true],
+    ['93.184.216.34', false],
+    ['172.32.0.1', false],
+    ['8.8.8.8', false],
+    ['2606:4700:4700::1111', false],
+  ])('%s -> %s', (address, expected) => {
+    expect(isPrivateAddress(address)).toBe(expected);
+  });
+});
+
+describe('readCapped', () => {
+  it('stops reading at the cap', async () => {
+    const big = new Response('x'.repeat(5000));
+    expect((await readCapped(big, 1000)).length).toBe(1000);
+  });
+
+  it('returns the whole body when it fits', async () => {
+    expect(await readCapped(new Response('hello'), 1000)).toBe('hello');
   });
 });

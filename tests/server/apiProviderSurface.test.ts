@@ -249,6 +249,10 @@ describe('ApiAuthProvider — the remaining surface', () => {
     expect((await h.auth.removeUser()).success).toBe(false);
   });
 
+  it('points to the server command rather than resetting passwords over HTTP', async () => {
+    expect((await h.auth.resetUserPassword()).error).toMatch(/reset-password command/i);
+  });
+
   it('lists the people it can see once a session is validated', async () => {
     await signUpAndSelectOrg(h, 'seen@example.com');
     await h.auth.validateSession();

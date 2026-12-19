@@ -143,6 +143,15 @@ export class ApiAuthProvider implements AuthProviderInterface {
     return { user: null, error: 'Inviting people is not available yet.' };
   }
 
+  async resetUserPassword(): Promise<{ temporaryPassword?: string; error?: string }> {
+    // Deliberately not an HTTP route: a property admin must not be able to take
+    // over an account that may hold other properties. The operator resets from
+    // a shell on the server instead.
+    return {
+      error: 'On a server install, reset passwords with the reset-password command on the server.',
+    };
+  }
+
   async removeUser(): Promise<{ success: boolean; error?: string }> {
     return { success: false, error: 'Removing people is not available yet.' };
   }

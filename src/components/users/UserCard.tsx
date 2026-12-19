@@ -17,9 +17,13 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
-import { UserMinus, Mail, Calendar } from 'lucide-react';
+import { UserMinus, Mail, Calendar, KeyRound } from 'lucide-react';
+import { TemporaryPasswordDialog } from './TemporaryPasswordDialog';
 import { toast } from 'sonner';
 import { getRoleLabel } from '@/lib/auth/permissions';
+
+// On a server install the operator resets passwords from a shell, not from here.
+const canResetHere = import.meta.env.VITE_STORAGE_PROVIDER !== 'api';
 
 interface UserCardProps {
   user: User;
@@ -27,11 +31,12 @@ interface UserCardProps {
 }
 
 export function UserCard({ user, userRole }: UserCardProps) {
-  const { removeUser, user: currentUser } = useAuth();
+  const { removeUser, resetUserPassword, user: currentUser } = useAuth();
   const { setUserRole, hasPermission } = useRoles();
   const { currentOrg } = useOrganization();
   const [role, setRole] = useState<UserRole>(userRole || 'VIEWER');
   const [isUpdating, setIsUpdating] = useState(false);
+  const [temporaryPassword, setTemporaryPassword] = useState<string | null>(null);
 
   const canManage = hasPermission('canManageUsers');
   const isCurrentUser = currentUser?.id === user.id;
@@ -59,6 +64,14 @@ export function UserCard({ user, userRole }: UserCardProps) {
       toast.success('User removed from organization');
     } catch (error: any) {
       toast.error(error.message || 'Failed to remove user');
+    }
+  };
+
+  const handleResetPassword = async () => {
+    try {
+      setTemporaryPassword(await resetUserPassword(user.id));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not reset the password');
     }
   };
 
@@ -118,6 +131,36 @@ export function UserCard({ user, userRole }: UserCardProps) {
                     </AlertDialogFooter>
                   </AlertDialogContent>
                 </AlertDialog>
+                {canResetHere && (
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <Button variant="outline" size="sm" className="w-48">
+                        <KeyRound className="h-4 w-4 mr-2" aria-hidden />
+                        Reset password
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Reset {user.name}&apos;s password?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          Their current password stops working. You will see a temporary password
+                          once, to give to them.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={handleResetPassword}>
+                          Reset password
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                )}
+                <TemporaryPasswordDialog
+                  password={temporaryPassword}
+                  personName={user.name}
+                  onClose={() => setTemporaryPassword(null)}
+                />
               </>
             ) : (
               <div className="px-3 py-1.5 rounded-md bg-secondary text-secondary-foreground text-sm font-medium">

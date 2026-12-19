@@ -30,8 +30,10 @@ interface AuthContextType {
     name: string,
     organizationId: string,
     role: UserRole
-  ) => Promise<void>;
+  ) => Promise<string | undefined>;
   removeUser: (userId: string, organizationId: string) => Promise<void>;
+  /** Returns the new temporary password, to be shown once. */
+  resetUserPassword: (userId: string) => Promise<string>;
   updateProfile: (name: string) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   /** Delete the signed-in account. The caller decides where to go next. */
@@ -156,6 +158,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (result.error) {
       throw new Error(result.error);
     }
+    return result.temporaryPassword;
+  };
+
+  const resetUserPassword = async (userId: string) => {
+    const result = await authProvider.resetUserPassword(userId);
+    if (result.error || !result.temporaryPassword) {
+      throw new Error(result.error ?? 'Could not reset the password.');
+    }
+    return result.temporaryPassword;
   };
 
   const removeUser = async (userId: string, organizationId: string) => {
@@ -197,6 +208,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         listUsers,
         inviteUser,
         removeUser,
+        resetUserPassword,
         updateProfile,
         changePassword,
         deleteAccount,

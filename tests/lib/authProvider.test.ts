@@ -254,6 +254,39 @@ describe('LocalStorageAuthProvider', () => {
       expect(result.error).toBeTruthy();
     });
 
+    it('gives an invited person a temporary password that actually signs in', async () => {
+      const { temporaryPassword } = await auth.inviteUser(
+        'new@example.com',
+        'New',
+        'org-1',
+        'VIEWER'
+      );
+
+      expect(temporaryPassword?.length).toBeGreaterThanOrEqual(16);
+      expect((await auth.login('new@example.com', temporaryPassword!)).user?.email).toBe(
+        'new@example.com'
+      );
+    });
+
+    it('resets another person so the new password works and the old one does not', async () => {
+      await auth.signup('admin@example.com', PASSWORD, 'Admin');
+      const invited = await auth.inviteUser('member@example.com', 'Member', 'org-1', 'VIEWER');
+
+      const { temporaryPassword, error } = await auth.resetUserPassword(invited.user!.id);
+
+      expect(error).toBeUndefined();
+      expect(temporaryPassword).not.toBe(invited.temporaryPassword);
+      await auth.logout();
+      expect((await auth.login('member@example.com', invited.temporaryPassword!)).user).toBeNull();
+      expect((await auth.login('member@example.com', temporaryPassword!)).user).not.toBeNull();
+    });
+
+    it('will not reset your own password from the user list', async () => {
+      const { user } = await auth.signup('self@example.com', PASSWORD, 'Self');
+
+      expect((await auth.resetUserPassword(user!.id)).error).toMatch(/settings/i);
+    });
+
     it('removes somebody from an organisation', async () => {
       const { user } = await auth.inviteUser('bye@example.com', 'Bye', 'org-1', 'VIEWER');
       const result = await auth.removeUser(user!.id, 'org-1');

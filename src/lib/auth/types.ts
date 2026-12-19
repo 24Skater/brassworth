@@ -22,8 +22,10 @@ export interface AuthProviderInterface {
     name: string,
     organizationId: string,
     role: UserRole
-  ): Promise<{ user: User | null; error?: string }>;
+  ): Promise<{ user: User | null; temporaryPassword?: string; error?: string }>;
   removeUser(userId: string, organizationId: string): Promise<{ success: boolean; error?: string }>;
+  /** Give another user a new temporary password, returned once for the admin to pass on. */
+  resetUserPassword(userId: string): Promise<{ temporaryPassword?: string; error?: string }>;
   /** Change the signed-in user's display name. */
   updateProfile(name: string): Promise<{ user: User | null; error?: string }>;
   /** Change the signed-in user's password, after checking the current one. */

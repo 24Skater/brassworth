@@ -174,9 +174,14 @@ is listed as a known gap in [SECURITY.md](../SECURITY.md).
 
 ### How do I reset a forgotten password?
 
-There is no password reset. In local-first mode you would clear browser data and start
-again, which loses everything not backed up. In server mode it needs database access.
-This is a real gap, not an oversight in the documentation.
+There is no "forgot password" email. Instead:
+
+- **Server mode:** whoever runs the server resets it with
+  `docker exec brassworth npm run reset-password -- someone@example.com`, which prints a temporary password once. See
+  [SELF_HOSTING.md](./SELF_HOSTING.md#resetting-a-password).
+- **Local-first mode:** an admin can reset someone else's password from their card on
+  the Users page, which shows a temporary password once. If the only admin forgets
+  theirs, there is no way back short of clearing browser data, so keep a backup.
 
 ### Is there two-factor authentication?
 

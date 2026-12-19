@@ -241,6 +241,28 @@ describe('UserCard', () => {
     expect(screen.getByText(/administrator|admin/i)).toBeInTheDocument();
   });
 
+  it('resets someone else and shows the temporary password once', async () => {
+    const member: User = { ...user, id: 'member-1', email: 'member@example.com', name: 'Member' };
+    localStorage.setItem(
+      'brassworth_all_users',
+      JSON.stringify([
+        ...JSON.parse(localStorage.getItem('brassworth_all_users') ?? '[]'),
+        { ...member, passwordHash: 'x', passwordSalt: 'y' },
+      ])
+    );
+    const person = userEvent.setup();
+    renderPage(<UserCard user={member} userRole="VIEWER" />);
+
+    await person.click(await screen.findByRole('button', { name: /reset password/i }));
+    await person.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: /reset password/i,
+      })
+    );
+
+    expect((await screen.findByTestId('temporary-password')).textContent).toMatch(/^[\w-]{16,}$/);
+  });
+
   it('renders somebody with no role assigned', () => {
     renderPage(<UserCard user={user} userRole={null} />);
 

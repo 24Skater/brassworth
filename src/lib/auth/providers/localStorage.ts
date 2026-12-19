@@ -80,6 +80,14 @@ function hexToUint8Array(hex: string): Uint8Array {
   return bytes;
 }
 
+/** A random 24-character password for an admin to pass on once. */
+function generateTemporaryPassword(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(18));
+  return btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_');
+}
+
 /**
  * Verify a password against a stored hash and salt
  */
@@ -361,17 +369,17 @@ export class LocalStorageAuthProvider implements AuthProviderInterface {
     name: string,
     organizationId: string,
     role: UserRole
-  ): Promise<{ user: User | null; error?: string }> {
+  ): Promise<{ user: User | null; temporaryPassword?: string; error?: string }> {
     const users = this.getAllUsers();
 
     if (users.some((u) => u.email === email)) {
       return { user: null, error: 'User with this email already exists' };
     }
 
-    // For prototype: generate a default password (in production, this would send an invite email)
-    const defaultPassword = crypto.randomUUID().substring(0, 8);
+    // No email in this mode, so the admin is shown this once and passes it on.
+    const temporaryPassword = generateTemporaryPassword();
     const salt = generateSalt();
-    const passwordHash = await hashPasswordWithSalt(defaultPassword, salt);
+    const passwordHash = await hashPasswordWithSalt(temporaryPassword, salt);
 
     const newUser: UserWithAuth = {
       id: crypto.randomUUID(),
@@ -396,7 +404,26 @@ export class LocalStorageAuthProvider implements AuthProviderInterface {
       createdAt: newUser.createdAt,
     };
 
-    return { user };
+    return { user, temporaryPassword };
+  }
+
+  async resetUserPassword(userId: string): Promise<{ temporaryPassword?: string; error?: string }> {
+    const target = this.getAllUsers().find((u) => u.id === userId);
+    if (!target) return { error: 'User not found' };
+    if (target.id === this.getCurrentUser()?.id) {
+      return { error: 'Change your own password in Settings → Account.' };
+    }
+
+    const temporaryPassword = generateTemporaryPassword();
+    const salt = generateSalt();
+    const passwordHash = await hashPasswordWithSalt(temporaryPassword, salt);
+    const users = this.getAllUsers().map((u) =>
+      u.id === userId ? { ...u, passwordHash, passwordSalt: salt } : u
+    );
+    localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(users));
+    // A locked-out user should be able to use the new password straight away.
+    await recordSuccessfulLogin(target.email);
+    return { temporaryPassword };
   }
 
   async removeUser(

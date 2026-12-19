@@ -140,8 +140,9 @@ Stated plainly, because a security document that lists only strengths is marketi
 - **Rate limits are per process and in memory.** They reset when the server restarts
   and are not shared between instances. Behind a proxy, set `TRUST_PROXY=true` or every
   visitor shares the proxy's address.
-- **No password reset.** There is no route for it. An account whose password is lost
-  needs database access to recover.
+- **No self-service password reset.** There is no email. The operator resets a
+  password from a shell on the server (`docker exec brassworth npm run reset-password -- someone@example.com`); there is deliberately no HTTP
+  route for it.
 - **No encryption at rest.** The SQLite file is not encrypted, and neither is browser
   storage. Use disk encryption on the host.
 - **Multi-user sharing is not usable in server mode.** There is no route to add a
