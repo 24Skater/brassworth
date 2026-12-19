@@ -431,6 +431,10 @@ Full reference and the reasoning behind each in
 <td width="40" align="center" valign="top"><img src="docs/assets/icons/roles.svg" width="22" height="22" alt=""></td>
 <td valign="top"><a href="./CONTRIBUTING.md"><b>Contributing</b></a><br>Setup, the commit rules, and the checks a pull request must pass.</td>
 </tr>
+<tr>
+<td width="40" align="center" valign="top"><img src="docs/assets/icons/local-first.svg" width="22" height="22" alt=""></td>
+<td valign="top"><a href="./docs/PRIVACY_TEMPLATE.md"><b>Privacy notice template</b></a> · <a href="./docs/ACCESSIBILITY.md"><b>Accessibility</b></a><br>A privacy notice for people who run an install, and the accessibility statement.</td>
+</tr>
 </table>
 
 ---

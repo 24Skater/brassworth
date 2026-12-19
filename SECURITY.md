@@ -28,14 +28,18 @@ something we already know about — this document lists several things we do. If
 new and real, you will be told when a fix lands, and credited unless you would rather
 not be.
 
-This is a pre-1.0 project maintained in spare time. You will get a straight answer, not
+This is a project maintained in spare time. You will get a straight answer, not
 a service-level agreement.
 
 ## Supported versions
 
-There are no releases yet. `package.json` reads `0.0.0` and no tags have been cut, so
-the only supported version is the current `main` branch. If a fix is needed, it lands
-on `main`.
+| Version        | Supported                  |
+| -------------- | -------------------------- |
+| 2.x (latest)   | Yes. Fixes land on `main`. |
+| Older than 2.0 | No. Please upgrade.        |
+
+`package.json` reads `2.0.0`. Only the latest 2.x release and the current `main`
+branch receive fixes; there are no backports.
 
 ---
 

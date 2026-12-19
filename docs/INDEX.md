@@ -17,11 +17,13 @@ Four lanes. Find yours, and start at the top of it.
 
 ## I want to host it
 
-| Document                          | What it answers                                                                                |
-| --------------------------------- | ---------------------------------------------------------------------------------------------- |
-| [Self-hosting](./SELF_HOSTING.md) | The container, the volume, every environment variable, HTTPS, OIDC, upgrades, troubleshooting. |
-| [Backup and restore](./BACKUP.md) | Backing up the server database, and restoring it.                                              |
-| [Security](../SECURITY.md)        | What each mode actually protects, what it does not, and how to report a vulnerability.         |
+| Document                                         | What it answers                                                                                |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| [Self-hosting](./SELF_HOSTING.md)                | The container, the volume, every environment variable, HTTPS, OIDC, upgrades, troubleshooting. |
+| [Backup and restore](./BACKUP.md)                | Backing up the server database, and restoring it.                                              |
+| [Security](../SECURITY.md)                       | What each mode actually protects, what it does not, and how to report a vulnerability.         |
+| [Privacy notice template](./PRIVACY_TEMPLATE.md) | A fill-in privacy notice for whoever operates an install.                                      |
+| [Accessibility](./ACCESSIBILITY.md)              | What accessibility work exists, the target, and how to report a problem.                       |
 
 ## I want to build on it
 
