@@ -436,32 +436,38 @@ export class LocalStorageAuthProvider implements AuthProviderInterface {
     return { user };
   }
 
-  async changePassword(
-    currentPassword: string,
-    newPassword: string
-  ): Promise<{ success: boolean; error?: string }> {
+  /** Check the signed-in user's password, with the same lockout as sign-in. */
+  private async verifyCurrentUser(
+    password: string
+  ): Promise<{ stored: UserWithAuth; error?: undefined } | { stored?: undefined; error: string }> {
     const current = this.getCurrentUser();
     const stored = current && this.getAllUsers().find((u) => u.id === current.id);
-    if (!stored) return { success: false, error: 'Not signed in.' };
+    if (!stored) return { error: 'Not signed in.' };
 
     // Same lockout as sign-in, so an unattended session cannot be used to
     // guess the password at leisure.
     const lock = await isLocked(stored.email);
     if (lock.isLocked) {
-      return {
-        success: false,
-        error: `Too many wrong attempts. Try again in ${lock.minutesRemaining} minute(s).`,
-      };
+      return { error: `Too many wrong attempts. Try again in ${lock.minutesRemaining} minute(s).` };
     }
 
     const isValid = stored.passwordSalt
-      ? await verifyPassword(currentPassword, stored.passwordHash, stored.passwordSalt)
-      : (await legacyHashPassword(currentPassword)) === stored.passwordHash;
+      ? await verifyPassword(password, stored.passwordHash, stored.passwordSalt)
+      : (await legacyHashPassword(password)) === stored.passwordHash;
     if (!isValid) {
       await recordFailedAttempt(stored.email);
-      return { success: false, error: 'Your current password is incorrect.' };
+      return { error: 'Your current password is incorrect.' };
     }
     await recordSuccessfulLogin(stored.email);
+    return { stored };
+  }
+
+  async changePassword(
+    currentPassword: string,
+    newPassword: string
+  ): Promise<{ success: boolean; error?: string }> {
+    const { stored, error } = await this.verifyCurrentUser(currentPassword);
+    if (!stored) return { success: false, error };
 
     const strength = validatePasswordStrength(newPassword);
     if (!strength.isValid) {
@@ -474,6 +480,24 @@ export class LocalStorageAuthProvider implements AuthProviderInterface {
       u.id === stored.id ? { ...u, passwordHash, passwordSalt: salt } : u
     );
     localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(users));
+    return { success: true };
+  }
+
+  async deleteAccount(password: string): Promise<{ success: boolean; error?: string }> {
+    const { stored, error } = await this.verifyCurrentUser(password);
+    if (!stored) return { success: false, error };
+
+    // Only the account goes. Properties and items stay in this browser.
+    const users = this.getAllUsers().filter((u) => u.id !== stored.id);
+    localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(users));
+    const roles = JSON.parse(localStorage.getItem(STORAGE_KEYS.USER_ROLES) ?? '[]') as Array<{
+      userId: string;
+    }>;
+    localStorage.setItem(
+      STORAGE_KEYS.USER_ROLES,
+      JSON.stringify(roles.filter((r) => r.userId !== stored.id))
+    );
+    await this.logout();
     return { success: true };
   }
 

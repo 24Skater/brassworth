@@ -1,9 +1,14 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react-swc';
 import path from 'path';
+import { readFileSync } from 'fs';
+
+// Same as vite.config.ts; this config does not extend that one.
+const { version } = JSON.parse(readFileSync(path.resolve(__dirname, 'package.json'), 'utf8'));
 
 export default defineConfig({
   plugins: [react()],
+  define: { __APP_VERSION__: JSON.stringify(version) },
   test: {
     globals: true,
     environment: 'jsdom',

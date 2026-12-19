@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useOrganization } from '@/contexts/OrganizationContext';
 import { storage } from '@/lib/storage';
 import { Button } from '@/components/ui/button';
+import { ConfirmDelete } from '@/components/common/ConfirmDelete';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -173,14 +174,16 @@ export default function Categories() {
                     >
                       <Pencil className="h-4 w-4" />
                     </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => handleDelete(category.id)}
-                      aria-label={`Delete ${category.name}`}
+                    <ConfirmDelete
+                      title={`Delete ${category.name}?`}
+                      description="This category is removed. This cannot be undone."
+                      confirmLabel="Delete category"
+                      onConfirm={() => handleDelete(category.id)}
                     >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
+                      <Button variant="ghost" size="icon" aria-label={`Delete ${category.name}`}>
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </ConfirmDelete>
                   </div>
                 </div>
               </CardHeader>

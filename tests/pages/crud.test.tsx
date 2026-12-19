@@ -89,6 +89,10 @@ describe('Locations', () => {
     await screen.findByText('Garage');
 
     await user.click(screen.getByRole('button', { name: /delete garage/i }));
+    // Nothing is deleted until the confirmation is accepted.
+    const confirm = await screen.findByRole('alertdialog');
+    expect(await storage.getLocations()).toHaveLength(1);
+    await user.click(within(confirm).getByRole('button', { name: /^delete location$/i }));
 
     await waitFor(async () => {
       expect(await storage.getLocations()).toHaveLength(0);
@@ -141,6 +145,11 @@ describe('Categories', () => {
     await screen.findByText('Power Tools');
 
     await user.click(screen.getByRole('button', { name: /delete power tools/i }));
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: /^delete category$/i,
+      })
+    );
 
     await waitFor(async () => {
       expect(await storage.getCategories()).toHaveLength(0);
@@ -158,6 +167,11 @@ describe('Categories', () => {
     await screen.findByText('Power Tools');
 
     await user.click(screen.getByRole('button', { name: /delete power tools/i }));
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: /^delete category$/i,
+      })
+    );
 
     await waitFor(async () => {
       const remaining = await storage.getCategories();
@@ -226,6 +240,10 @@ describe('Organizations', () => {
     await waitFor(() => expect(screen.getAllByText('Test Workshop').length).toBeGreaterThan(0));
 
     await user.click(screen.getByRole('button', { name: /delete test workshop/i }));
+    // Nothing is deleted until the confirmation is accepted.
+    const confirm = await screen.findByRole('alertdialog');
+    expect(await storage.getOrganizations()).toHaveLength(1);
+    await user.click(within(confirm).getByRole('button', { name: /^delete property$/i }));
 
     await waitFor(async () => {
       expect(await storage.getOrganizations()).toHaveLength(0);

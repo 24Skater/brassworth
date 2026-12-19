@@ -121,6 +121,10 @@ test.describe('Wishlist', () => {
     await putAside(page, 'Mistake', '50');
 
     await page.getByRole('button', { name: /remove Mistake/i }).click();
+    // Removing asks first; nothing goes until it is confirmed.
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: /^(delete|remove)/i }).click();
 
     await expect(page.getByText(/nothing on the list yet/i)).toBeVisible();
   });

@@ -20,11 +20,15 @@ async function main() {
 
   const app = createApp({
     db,
-    // Only mark cookies Secure when actually served over HTTPS, or local
-    // development over http:// silently loses its session.
-    secureCookies: process.env.NODE_ENV === 'production',
+    // Only mark cookies Secure (and send HSTS) when actually served over HTTPS,
+    // or a LAN install on plain http:// silently loses its session.
+    secureCookies: process.env.COOKIE_SECURE === 'true',
+    allowSignup: process.env.ALLOW_SIGNUP !== 'false',
+    trustProxy: process.env.TRUST_PROXY === 'true',
   });
 
+  // Registered after createApp's middleware, so static files and the SPA shell
+  // get the same security headers as the API.
   if (existsSync(STATIC_ROOT)) {
     app.use('/*', serveStatic({ root: STATIC_ROOT }));
 

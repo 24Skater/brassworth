@@ -51,6 +51,9 @@ const COLLECTION_PATHS: Record<CollectionName, string> = {
   users: 'users',
 };
 
+/** Fired on window when the server says the session is gone mid-use. */
+export const SESSION_EXPIRED_EVENT = 'brassworth:session-expired';
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -105,6 +108,13 @@ export class ApiStorageProvider implements StorageProvider {
     });
 
     if (!response.ok) {
+      // /api/auth/me answering 401 is the normal signed-out check, not an expiry.
+      // globalThis rather than window: the server type-checks this file without the DOM lib.
+      if (response.status === 401 && path !== '/api/auth/me') {
+        (globalThis as { dispatchEvent?: (event: Event) => boolean }).dispatchEvent?.(
+          new Event(SESSION_EXPIRED_EVENT)
+        );
+      }
       const body = (await response.json().catch(() => null)) as { error?: string } | null;
       throw new ApiError(response.status, body?.error ?? 'The server rejected that request.');
     }

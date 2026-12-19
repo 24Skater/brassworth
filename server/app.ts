@@ -1,9 +1,14 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
+import { HTTPException } from 'hono/http-exception';
+import { secureHeaders } from 'hono/secure-headers';
+import { bodyLimit } from 'hono/body-limit';
+import { csrf } from 'hono/csrf';
+import { getConnInfo } from '@hono/node-server/conninfo';
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import type { Database } from './db';
-import { memberships, oidcAccounts, organizations, sessions, users } from './db/schema';
+import { memberships, oidcAccounts, organizations, sessions, userRoles, users } from './db/schema';
 import { hashPassword, verifyPassword } from './auth/password';
 import {
   buildClearedSessionCookie,
@@ -28,6 +33,14 @@ import {
   type OidcSettings,
 } from './auth/oidc';
 import { authorizationCodeGrant } from 'openid-client';
+import { MINUTE, RateLimiter, tooManyAttemptsMessage } from './auth/rateLimit';
+
+const MB = 1024 * 1024;
+const DEFAULT_BODY_LIMIT = 1 * MB;
+// Photos and documents travel inside records as base64 data URLs (a 5 MB photo
+// is about 7 MB encoded), and a restore sends a whole collection in one PUT.
+const COLLECTION_BODY_LIMIT = 25 * MB;
+const COLLECTION_PATH = /^\/api\/orgs\/[^/]+\/[^/]+(\/[^/]+)?$/;
 
 export interface AppOptions {
   db: Database;
@@ -37,6 +50,10 @@ export interface AppOptions {
   oidc?: OidcSettings | null;
   /** Where the browser lands after a successful provider sign-in. */
   postLoginRedirect?: string;
+  /** False closes sign-up, except for the very first account. Default open. */
+  allowSignup?: boolean;
+  /** Read the client IP from X-Forwarded-For. Only behind a proxy that sets it. */
+  trustProxy?: boolean;
 }
 
 interface Viewer {
@@ -84,10 +101,95 @@ export function createApp({
   secureCookies = false,
   oidc,
   postLoginRedirect = '/dashboard',
+  allowSignup = true,
+  trustProxy = false,
 }: AppOptions) {
   const app = new Hono<Env>();
   const oidcSettings = oidc === undefined ? readOidcSettings() : oidc;
   const loginAttempts = new LoginAttemptStore();
+  const loginLimiter = new RateLimiter(5, 15 * MINUTE);
+  const signupLimiter = new RateLimiter(10, 60 * MINUTE);
+  const passwordLimiter = new RateLimiter(5, 15 * MINUTE);
+  const logEvents = process.env.NODE_ENV !== 'test';
+
+  const clientIp = (c: Context): string => {
+    if (trustProxy) {
+      const first = c.req.header('x-forwarded-for')?.split(',')[0]?.trim();
+      if (first) return first;
+    }
+    try {
+      return getConnInfo(c).remote.address ?? 'unknown';
+    } catch {
+      // app.request() in tests has no socket.
+      return 'unknown';
+    }
+  };
+
+  /** One structured line per auth event. Never pass a password in here. */
+  const logAuth = (
+    c: Context,
+    event: string,
+    details: { userId?: string; email?: string } = {}
+  ): void => {
+    if (!logEvents) return;
+    console.info(
+      JSON.stringify({ event, ...details, ip: clientIp(c), at: new Date().toISOString() })
+    );
+  };
+
+  const rateLimited = (
+    c: Context,
+    retryAfterMs: number,
+    details: { userId?: string; email?: string }
+  ) => {
+    logAuth(c, 'rate_limited', details);
+    c.header('Retry-After', String(Math.ceil(retryAfterMs / 1000)));
+    return c.json({ error: tooManyAttemptsMessage(retryAfterMs) }, 429);
+  };
+
+  app.use(
+    '*',
+    secureHeaders({
+      contentSecurityPolicy: {
+        defaultSrc: ["'self'"],
+        // OCR (tesseract.js) loads its worker and core from jsdelivr via
+        // importScripts in a blob: worker, and needs WebAssembly. No 'unsafe-eval'.
+        scriptSrc: ["'self'", "'wasm-unsafe-eval'", 'https://cdn.jsdelivr.net'],
+        workerSrc: ["'self'", 'blob:', 'https://cdn.jsdelivr.net'],
+        connectSrc: ["'self'", 'https://cdn.jsdelivr.net'],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+        fontSrc: ["'self'", 'data:'],
+        objectSrc: ["'none'"],
+        frameAncestors: ["'none'"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
+      },
+      xFrameOptions: 'DENY',
+      referrerPolicy: 'strict-origin-when-cross-origin',
+      // camera=(self), not (): an empty allowlist kills gear-label scanning.
+      permissionsPolicy: { camera: ['self'], microphone: [], geolocation: [] },
+      // HSTS over plain http on a LAN would be ignored at best; only send it on HTTPS.
+      strictTransportSecurity: secureCookies ? 'max-age=31536000; includeSubDomains' : false,
+    })
+  );
+
+  app.use('/api/*', (c, next) =>
+    bodyLimit({
+      maxSize: COLLECTION_PATH.test(c.req.path) ? COLLECTION_BODY_LIMIT : DEFAULT_BODY_LIMIT,
+      onError: (ctx) => ctx.json({ error: 'That request is too large.' }, 413),
+    })(c, next)
+  );
+
+  // Compare host only: behind a TLS-terminating proxy the app sees http:// while
+  // the browser's Origin says https://.
+  app.use(
+    '/api/*',
+    csrf({
+      origin: (origin, c) =>
+        URL.canParse(origin) && new URL(origin).host === new URL(c.req.url).host,
+    })
+  );
 
   const lookupRole = async (userId: string, organizationId: string): Promise<Role | null> => {
     const [row] = await db
@@ -134,6 +236,10 @@ export function createApp({
     if (error instanceof AccessError) {
       return c.json({ error: error.message }, error.status);
     }
+    if (error instanceof HTTPException) {
+      // csrf() throws a bare 403 with no message.
+      return c.json({ error: error.message || 'That request was refused.' }, error.status);
+    }
     console.error('Unhandled error:', error);
     return c.json({ error: 'Something went wrong.' }, 500);
   });
@@ -166,7 +272,28 @@ export function createApp({
 
   // --- Authentication ---
 
+  const signupOpen = async (): Promise<boolean> => {
+    if (allowSignup) return true;
+    // The first account can always be created, or a closed server is unusable.
+    const [anyone] = await db.select({ id: users.id }).from(users).limit(1);
+    return !anyone;
+  };
+
+  app.get('/api/auth/config', async (c) => c.json({ signupOpen: await signupOpen() }));
+
   app.post('/api/auth/signup', async (c) => {
+    const ip = clientIp(c);
+    const wait = signupLimiter.retryAfterMs(ip);
+    if (wait > 0) return rateLimited(c, wait, {});
+    signupLimiter.hit(ip);
+
+    if (!(await signupOpen())) {
+      return c.json(
+        { error: 'Sign-up is closed on this server. Ask the owner for an account.' },
+        403
+      );
+    }
+
     const parsed = signup.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) {
       return c.json(
@@ -197,6 +324,7 @@ export function createApp({
 
     const token = await startSession(userId);
     c.header('Set-Cookie', buildSessionCookie(token, cookieOptions()));
+    logAuth(c, 'signup', { userId, email });
     return c.json({ user: { id: userId, email, name: parsed.data.name } }, 201);
   });
 
@@ -207,6 +335,10 @@ export function createApp({
     }
 
     const email = normaliseEmail(parsed.data.email);
+    const limitKey = `${clientIp(c)}|${email}`;
+    const wait = loginLimiter.retryAfterMs(limitKey);
+    if (wait > 0) return rateLimited(c, wait, { email });
+
     const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
 
     // Hash even when the account does not exist, so a missing account and a
@@ -221,11 +353,15 @@ export function createApp({
     }
 
     if (!user || !valid) {
+      loginLimiter.hit(limitKey);
+      logAuth(c, 'login_failed', { email });
       return c.json({ error: 'Email address or password is incorrect.' }, 401);
     }
 
+    loginLimiter.clear(limitKey);
     const token = await startSession(user.id);
     c.header('Set-Cookie', buildSessionCookie(token, cookieOptions()));
+    logAuth(c, 'login', { userId: user.id, email: user.email });
     return c.json({ user: { id: user.id, email: user.email, name: user.name } });
   });
 
@@ -234,6 +370,7 @@ export function createApp({
     if (token) {
       await db.delete(sessions).where(eq(sessions.tokenHash, hashSessionToken(token)));
     }
+    logAuth(c, 'logout', { userId: c.get('viewer')?.id });
     c.header('Set-Cookie', buildClearedSessionCookie(secureCookies));
     return c.json({ ok: true });
   });
@@ -275,9 +412,14 @@ export function createApp({
     if (!user?.passwordHash) {
       return c.json({ error: 'This account signs in through your identity provider.' }, 400);
     }
+    const wait = passwordLimiter.retryAfterMs(viewer.id);
+    if (wait > 0) return rateLimited(c, wait, { userId: viewer.id });
     if (!(await verifyPassword(parsed.data.currentPassword, user.passwordHash))) {
+      passwordLimiter.hit(viewer.id);
+      logAuth(c, 'password_change_failed', { userId: viewer.id });
       return c.json({ error: 'Your current password is incorrect.' }, 403);
     }
+    passwordLimiter.clear(viewer.id);
 
     await db
       .update(users)
@@ -291,6 +433,94 @@ export function createApp({
       .delete(sessions)
       .where(and(eq(sessions.userId, viewer.id), ne(sessions.tokenHash, hashSessionToken(token))));
 
+    logAuth(c, 'password_changed', { userId: viewer.id });
+    return c.json({ ok: true });
+  });
+
+  /**
+   * Delete your own account. Properties only you belong to go with it; a
+   * property you are the last admin of, with other members, blocks deletion
+   * rather than leaving them stranded with nobody able to manage it.
+   */
+  app.delete('/api/auth/me', async (c) => {
+    const viewer = c.get('viewer');
+    if (!viewer) return c.json({ error: 'Not signed in.' }, 401);
+
+    const body = (await c.req.json().catch(() => null)) as { password?: unknown } | null;
+    const password = typeof body?.password === 'string' ? body.password : '';
+
+    const [user] = await db
+      .select({ passwordHash: users.passwordHash })
+      .from(users)
+      .where(eq(users.id, viewer.id))
+      .limit(1);
+    if (user?.passwordHash) {
+      const wait = passwordLimiter.retryAfterMs(viewer.id);
+      if (wait > 0) return rateLimited(c, wait, { userId: viewer.id });
+      if (!password || !(await verifyPassword(password, user.passwordHash))) {
+        passwordLimiter.hit(viewer.id);
+        logAuth(c, 'account_delete_failed', { userId: viewer.id });
+        return c.json({ error: 'Your password is incorrect.' }, 403);
+      }
+      passwordLimiter.clear(viewer.id);
+    }
+
+    const mine = await db
+      .select({
+        organizationId: memberships.organizationId,
+        role: memberships.role,
+        name: organizations.name,
+      })
+      .from(memberships)
+      .innerJoin(organizations, eq(organizations.id, memberships.organizationId))
+      .where(eq(memberships.userId, viewer.id));
+
+    const orgIds = mine.map((row) => row.organizationId);
+    const others =
+      orgIds.length === 0
+        ? []
+        : await db
+            .select({ organizationId: memberships.organizationId, role: memberships.role })
+            .from(memberships)
+            .where(
+              and(inArray(memberships.organizationId, orgIds), ne(memberships.userId, viewer.id))
+            );
+
+    const othersIn = (orgId: string) => others.filter((row) => row.organizationId === orgId);
+    const stranded = mine.filter(
+      (row) =>
+        row.role === 'ADMIN' &&
+        othersIn(row.organizationId).length > 0 &&
+        !othersIn(row.organizationId).some((other) => other.role === 'ADMIN')
+    );
+    if (stranded.length > 0) {
+      const names = stranded.map((row) => row.name).join(', ');
+      return c.json(
+        {
+          error: `You are the only admin of ${names}. Make someone else an admin or delete the property first.`,
+        },
+        409
+      );
+    }
+
+    // Cascades take each solo property's memberships, items and the rest, as
+    // DELETE /api/orgs/:orgId does.
+    const solo = mine.filter((row) => othersIn(row.organizationId).length === 0);
+    if (solo.length > 0) {
+      await db.delete(organizations).where(
+        inArray(
+          organizations.id,
+          solo.map((row) => row.organizationId)
+        )
+      );
+    }
+    // user_roles has no foreign key to users, so it is cleared by hand. Sessions,
+    // memberships and OIDC links cascade from the user row.
+    await db.delete(userRoles).where(eq(userRoles.userId, viewer.id));
+    await db.delete(users).where(eq(users.id, viewer.id));
+
+    logAuth(c, 'account_deleted', { userId: viewer.id, email: viewer.email });
+    c.header('Set-Cookie', buildClearedSessionCookie(secureCookies));
     return c.json({ ok: true });
   });
 

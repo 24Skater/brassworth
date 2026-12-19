@@ -22,9 +22,14 @@ services:
     container_name: brassworth
     restart: unless-stopped
     environment:
-      # Marks the session cookie Secure. Without this you are serving cookies
-      # over HTTPS that are not flagged as HTTPS-only.
       NODE_ENV: production
+      # Marks the session cookie Secure and turns on HSTS. nginx below serves
+      # HTTPS, so cookies must be flagged HTTPS-only.
+      COOKIE_SECURE: 'true'
+      # nginx sets X-Forwarded-For to the real client address; the per-IP
+      # sign-in limits read it.
+      TRUST_PROXY: 'true'
+      ALLOW_SIGNUP: ${ALLOW_SIGNUP:-true}
       DATABASE_URL: file:/app/data/brassworth.db
       SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-168}
 

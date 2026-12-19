@@ -166,7 +166,13 @@ describe('login and session', () => {
     const cookie = await signUp('out@example.com');
     expect((await app.request('/api/auth/me', { headers: { cookie } })).status).toBe(200);
 
-    await app.request('/api/auth/logout', { method: 'POST', headers: { cookie } });
+    // A browser always sends Origin on a POST; without it csrf() refuses a
+    // body-less request, which it treats as text/plain.
+    const res = await app.request('/api/auth/logout', {
+      method: 'POST',
+      headers: { cookie, origin: 'http://localhost' },
+    });
+    expect(res.status).toBe(200);
 
     // The very same cookie must now be worthless — this is what an opaque
     // server-side session buys over a JWT.

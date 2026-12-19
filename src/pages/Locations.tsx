@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useOrganization } from '@/contexts/OrganizationContext';
 import { storage } from '@/lib/storage';
 import { Button } from '@/components/ui/button';
+import { ConfirmDelete } from '@/components/common/ConfirmDelete';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -171,14 +172,16 @@ export default function Locations() {
                     >
                       <Pencil className="h-4 w-4" />
                     </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => handleDelete(location.id)}
-                      aria-label={`Delete ${location.name}`}
+                    <ConfirmDelete
+                      title={`Delete ${location.name}?`}
+                      description="This location is removed. This cannot be undone."
+                      confirmLabel="Delete location"
+                      onConfirm={() => handleDelete(location.id)}
                     >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
+                      <Button variant="ghost" size="icon" aria-label={`Delete ${location.name}`}>
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </ConfirmDelete>
                   </div>
                 </div>
               </CardHeader>

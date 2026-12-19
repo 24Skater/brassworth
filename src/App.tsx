@@ -9,6 +9,8 @@ import { OfflineBanner } from '@/components/OfflineBanner';
 import { AuthProvider } from './contexts/AuthContext';
 import { OrganizationProvider } from './contexts/OrganizationContext';
 import { RolesProvider } from './contexts/RolesContext';
+import { RouteEffects } from '@/components/RouteEffects';
+import { AppFooter } from '@/components/AppFooter';
 
 // Lazy load pages for code splitting
 const Index = lazy(() => import('./pages/Index'));
@@ -24,6 +26,7 @@ const Users = lazy(() => import('./pages/Users'));
 const Settings = lazy(() => import('./pages/Settings'));
 const Wishlist = lazy(() => import('./pages/Wishlist'));
 const Labels = lazy(() => import('./pages/Labels'));
+const Privacy = lazy(() => import('./pages/Privacy'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
 // Loading component
@@ -46,6 +49,7 @@ const App = () => (
           <AuthProvider>
             <OrganizationProvider>
               <RolesProvider>
+                <RouteEffects />
                 <Suspense fallback={<PageLoader />}>
                   <Routes>
                     <Route path="/" element={<Index />} />
@@ -62,10 +66,12 @@ const App = () => (
                     <Route path="/wishlist" element={<Wishlist />} />
                     <Route path="/labels" element={<Labels />} />
                     <Route path="/settings" element={<Settings />} />
+                    <Route path="/privacy" element={<Privacy />} />
                     {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
                     <Route path="*" element={<NotFound />} />
                   </Routes>
                 </Suspense>
+                <AppFooter />
               </RolesProvider>
             </OrganizationProvider>
           </AuthProvider>
