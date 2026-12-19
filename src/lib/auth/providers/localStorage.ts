@@ -188,6 +188,7 @@ export class LocalStorageAuthProvider implements AuthProviderInterface {
       email: userWithAuth.email,
       name: userWithAuth.name,
       createdAt: userWithAuth.createdAt,
+      mustChangePassword: userWithAuth.mustChangePassword === true,
     };
 
     // Create session with expiration
@@ -388,6 +389,7 @@ export class LocalStorageAuthProvider implements AuthProviderInterface {
       passwordHash,
       passwordSalt: salt,
       createdAt: new Date().toISOString(),
+      mustChangePassword: true,
     };
 
     users.push(newUser);
@@ -418,7 +420,7 @@ export class LocalStorageAuthProvider implements AuthProviderInterface {
     const salt = generateSalt();
     const passwordHash = await hashPasswordWithSalt(temporaryPassword, salt);
     const users = this.getAllUsers().map((u) =>
-      u.id === userId ? { ...u, passwordHash, passwordSalt: salt } : u
+      u.id === userId ? { ...u, passwordHash, passwordSalt: salt, mustChangePassword: true } : u
     );
     localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(users));
     // A locked-out user should be able to use the new password straight away.
@@ -496,6 +498,9 @@ export class LocalStorageAuthProvider implements AuthProviderInterface {
     const { stored, error } = await this.verifyCurrentUser(currentPassword);
     if (!stored) return { success: false, error };
 
+    if (newPassword === currentPassword) {
+      return { success: false, error: 'Choose a password different from the current one.' };
+    }
     const strength = validatePasswordStrength(newPassword);
     if (!strength.isValid) {
       return { success: false, error: `Password is too weak. ${strength.feedback.join('. ')}` };
@@ -504,9 +509,16 @@ export class LocalStorageAuthProvider implements AuthProviderInterface {
     const salt = generateSalt();
     const passwordHash = await hashPasswordWithSalt(newPassword, salt);
     const users = this.getAllUsers().map((u) =>
-      u.id === stored.id ? { ...u, passwordHash, passwordSalt: salt } : u
+      u.id === stored.id ? { ...u, passwordHash, passwordSalt: salt, mustChangePassword: false } : u
     );
     localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(users));
+    const current = this.getCurrentUser();
+    if (current) {
+      localStorage.setItem(
+        STORAGE_KEYS.CURRENT_USER,
+        JSON.stringify({ ...current, mustChangePassword: false })
+      );
+    }
     return { success: true };
   }
 

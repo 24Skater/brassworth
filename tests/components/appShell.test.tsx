@@ -9,6 +9,7 @@ import { AppFooter } from '@/components/AppFooter';
 import { SkipLink } from '@/components/common/SkipLink';
 import { ApiStorageProvider, SESSION_EXPIRED_EVENT } from '@/lib/storage/providers/apiProvider';
 import Privacy from '@/pages/Privacy';
+import { PasswordChangeGate } from '@/components/auth/PasswordChangeGate';
 
 describe('page titles', () => {
   it('names each page, and falls back to the app name', () => {
@@ -121,5 +122,39 @@ describe('Privacy page', () => {
     expect(screen.getByText(/cdn\.jsdelivr\.net/)).toBeInTheDocument();
     expect(screen.getByText(/one strictly necessary cookie/i)).toBeInTheDocument();
     expect(screen.queryByText(/gdpr|ccpa/i)).not.toBeInTheDocument();
+  });
+});
+
+describe('PasswordChangeGate', () => {
+  it('shows the pages to someone with their own password', async () => {
+    await seed();
+    renderPage(
+      <PasswordChangeGate>
+        <p>The dashboard</p>
+      </PasswordChangeGate>
+    );
+
+    expect(await screen.findByText('The dashboard')).toBeInTheDocument();
+  });
+
+  it('puts a new-password screen in front of every page while on a temporary password', async () => {
+    await seed();
+    const signedIn = JSON.parse(localStorage.getItem('brassworth_user') ?? '{}');
+    localStorage.setItem(
+      'brassworth_user',
+      JSON.stringify({ ...signedIn, mustChangePassword: true })
+    );
+    renderPage(
+      <PasswordChangeGate>
+        <p>The dashboard</p>
+      </PasswordChangeGate>
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: /choose a new password/i })
+    ).toBeInTheDocument();
+    expect(screen.queryByText('The dashboard')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Current password')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /sign out instead/i })).toBeInTheDocument();
   });
 });

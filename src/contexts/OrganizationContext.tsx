@@ -42,6 +42,8 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const loadOrganizations = async () => {
+      // The server refuses data until a temporary password is replaced; wait for that.
+      if (user?.mustChangePassword) return;
       if (user) {
         const orgs = await storage.getOrganizations();
         const memberships = await storage.getMemberships();

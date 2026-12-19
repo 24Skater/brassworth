@@ -32,7 +32,7 @@ export async function resetPassword(db: Database, rawEmail: string): Promise<Res
   const temporaryPassword = randomBytes(18).toString('base64url');
   await db
     .update(users)
-    .set({ passwordHash: await hashPassword(temporaryPassword) })
+    .set({ passwordHash: await hashPassword(temporaryPassword), mustChangePassword: true })
     .where(eq(users.id, user.id));
   // Whoever had the account before the reset is signed out everywhere.
   await db.delete(sessions).where(eq(sessions.userId, user.id));

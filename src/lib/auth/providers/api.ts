@@ -181,6 +181,7 @@ export class ApiAuthProvider implements AuthProviderInterface {
         method: 'POST',
         body: JSON.stringify({ currentPassword, newPassword }),
       });
+      if (this.viewer) this.viewer = { ...this.viewer, mustChangePassword: false };
       return { success: true };
     } catch (error) {
       return { success: false, error: messageFor(error) };

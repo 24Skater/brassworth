@@ -9,6 +9,8 @@ export interface User {
   email: string;
   name: string;
   createdAt: string;
+  /** True after an admin or operator reset, until they choose their own password. */
+  mustChangePassword?: boolean;
 }
 
 export interface UserWithAuth extends User {

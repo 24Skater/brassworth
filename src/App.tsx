@@ -11,6 +11,7 @@ import { OrganizationProvider } from './contexts/OrganizationContext';
 import { RolesProvider } from './contexts/RolesContext';
 import { RouteEffects } from '@/components/RouteEffects';
 import { AppFooter } from '@/components/AppFooter';
+import { PasswordChangeGate } from '@/components/auth/PasswordChangeGate';
 
 // Lazy load pages for code splitting
 const Index = lazy(() => import('./pages/Index'));
@@ -51,25 +52,27 @@ const App = () => (
               <RolesProvider>
                 <RouteEffects />
                 <Suspense fallback={<PageLoader />}>
-                  <Routes>
-                    <Route path="/" element={<Index />} />
-                    <Route path="/auth" element={<Auth />} />
-                    <Route path="/dashboard" element={<Dashboard />} />
-                    <Route path="/organizations" element={<Organizations />} />
-                    <Route path="/items" element={<Items />} />
-                    <Route path="/items/new" element={<ItemForm />} />
-                    <Route path="/items/:id" element={<ItemView />} />
-                    <Route path="/items/:id/edit" element={<ItemForm />} />
-                    <Route path="/locations" element={<Locations />} />
-                    <Route path="/categories" element={<Categories />} />
-                    <Route path="/users" element={<Users />} />
-                    <Route path="/wishlist" element={<Wishlist />} />
-                    <Route path="/labels" element={<Labels />} />
-                    <Route path="/settings" element={<Settings />} />
-                    <Route path="/privacy" element={<Privacy />} />
-                    {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-                    <Route path="*" element={<NotFound />} />
-                  </Routes>
+                  <PasswordChangeGate>
+                    <Routes>
+                      <Route path="/" element={<Index />} />
+                      <Route path="/auth" element={<Auth />} />
+                      <Route path="/dashboard" element={<Dashboard />} />
+                      <Route path="/organizations" element={<Organizations />} />
+                      <Route path="/items" element={<Items />} />
+                      <Route path="/items/new" element={<ItemForm />} />
+                      <Route path="/items/:id" element={<ItemView />} />
+                      <Route path="/items/:id/edit" element={<ItemForm />} />
+                      <Route path="/locations" element={<Locations />} />
+                      <Route path="/categories" element={<Categories />} />
+                      <Route path="/users" element={<Users />} />
+                      <Route path="/wishlist" element={<Wishlist />} />
+                      <Route path="/labels" element={<Labels />} />
+                      <Route path="/settings" element={<Settings />} />
+                      <Route path="/privacy" element={<Privacy />} />
+                      {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+                      <Route path="*" element={<NotFound />} />
+                    </Routes>
+                  </PasswordChangeGate>
                 </Suspense>
                 <AppFooter />
               </RolesProvider>

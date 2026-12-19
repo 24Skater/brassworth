@@ -60,7 +60,22 @@ interface Viewer {
   id: string;
   email: string;
   name: string;
+  mustChangePassword: boolean;
 }
+
+/**
+ * What someone who must change their password can still do: see who they are,
+ * change it, or leave. Everything else waits until the temporary password is gone.
+ */
+const ALLOWED_BEFORE_PASSWORD_CHANGE = new Set([
+  'GET /api/health',
+  'GET /api/auth/config',
+  'GET /api/auth/me',
+  'POST /api/auth/password',
+  'POST /api/auth/logout',
+  'POST /api/auth/login',
+  'POST /api/auth/signup',
+]);
 
 type Env = { Variables: { viewer: Viewer | null } };
 
@@ -214,6 +229,7 @@ export function createApp({
         expiresAt: sessions.expiresAt,
         email: users.email,
         name: users.name,
+        mustChangePassword: users.mustChangePassword,
       })
       .from(sessions)
       .innerJoin(users, eq(users.id, sessions.userId))
@@ -228,7 +244,26 @@ export function createApp({
       return next();
     }
 
-    c.set('viewer', { id: row.userId, email: row.email, name: row.name });
+    c.set('viewer', {
+      id: row.userId,
+      email: row.email,
+      name: row.name,
+      mustChangePassword: row.mustChangePassword,
+    });
+    return next();
+  });
+
+  app.use('/api/*', async (c, next) => {
+    const viewer = c.get('viewer');
+    if (
+      viewer?.mustChangePassword &&
+      !ALLOWED_BEFORE_PASSWORD_CHANGE.has(`${c.req.method} ${c.req.path}`)
+    ) {
+      return c.json(
+        { error: 'Choose a new password before continuing.', code: 'password_change_required' },
+        403
+      );
+    }
     return next();
   });
 
@@ -325,7 +360,10 @@ export function createApp({
     const token = await startSession(userId);
     c.header('Set-Cookie', buildSessionCookie(token, cookieOptions()));
     logAuth(c, 'signup', { userId, email });
-    return c.json({ user: { id: userId, email, name: parsed.data.name } }, 201);
+    return c.json(
+      { user: { id: userId, email, name: parsed.data.name, mustChangePassword: false } },
+      201
+    );
   });
 
   app.post('/api/auth/login', async (c) => {
@@ -362,7 +400,14 @@ export function createApp({
     const token = await startSession(user.id);
     c.header('Set-Cookie', buildSessionCookie(token, cookieOptions()));
     logAuth(c, 'login', { userId: user.id, email: user.email });
-    return c.json({ user: { id: user.id, email: user.email, name: user.name } });
+    return c.json({
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        mustChangePassword: user.mustChangePassword,
+      },
+    });
   });
 
   app.post('/api/auth/logout', async (c) => {
@@ -420,10 +465,13 @@ export function createApp({
       return c.json({ error: 'Your current password is incorrect.' }, 403);
     }
     passwordLimiter.clear(viewer.id);
+    if (parsed.data.newPassword === parsed.data.currentPassword) {
+      return c.json({ error: 'Choose a password different from the current one.' }, 400);
+    }
 
     await db
       .update(users)
-      .set({ passwordHash: await hashPassword(parsed.data.newPassword) })
+      .set({ passwordHash: await hashPassword(parsed.data.newPassword), mustChangePassword: false })
       .where(eq(users.id, viewer.id));
 
     // A changed password should lock out anyone else holding a session, which

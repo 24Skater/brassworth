@@ -54,6 +54,61 @@ describe('operator password reset', () => {
     );
   });
 
+  it('holds everything but a password change until the temporary password is replaced', async () => {
+    await post('/api/auth/signup', { email: 'forced@example.com', name: 'F', password: PASSWORD });
+    const outcome = await resetPassword(db, 'forced@example.com');
+    if (outcome.status !== 'ok') throw new Error('reset failed');
+    const temporary = outcome.temporaryPassword;
+
+    const login = await post('/api/auth/login', {
+      email: 'forced@example.com',
+      password: temporary,
+    });
+    expect(
+      ((await login.json()) as { user: { mustChangePassword: boolean } }).user.mustChangePassword
+    ).toBe(true);
+    const cookie = cookieOf(login);
+    const asThem = (path: string, init: RequestInit = {}) =>
+      app.request(path, {
+        ...init,
+        headers: { 'content-type': 'application/json', cookie, ...(init.headers ?? {}) },
+      });
+
+    const blocked = await asThem('/api/orgs');
+    expect(blocked.status).toBe(403);
+    expect(await blocked.json()).toMatchObject({ code: 'password_change_required' });
+    expect((await asThem('/api/auth/me')).status).toBe(200);
+
+    const same = await asThem('/api/auth/password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword: temporary, newPassword: temporary }),
+    });
+    expect(same.status).toBe(400);
+
+    const changed = await asThem('/api/auth/password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword: temporary, newPassword: 'my own long passphrase' }),
+    });
+    expect(changed.status).toBe(200);
+    expect((await asThem('/api/orgs')).status).toBe(200);
+    const me = (await (await asThem('/api/auth/me')).json()) as {
+      user: { mustChangePassword: boolean };
+    };
+    expect(me.user.mustChangePassword).toBe(false);
+  });
+
+  it('does not hold up an ordinary account', async () => {
+    const signup = await post('/api/auth/signup', {
+      email: 'free@example.com',
+      name: 'F',
+      password: PASSWORD,
+    });
+
+    expect((await app.request('/api/orgs', { headers: { cookie: cookieOf(signup) } })).status).toBe(
+      200
+    );
+  });
+
   it('generates a different password every time', async () => {
     await post('/api/auth/signup', { email: 'twice@example.com', name: 'T', password: PASSWORD });
 

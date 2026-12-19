@@ -185,6 +185,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const changePassword = async (currentPassword: string, newPassword: string) => {
     const result = await authProvider.changePassword(currentPassword, newPassword);
     if (result.error) throw new Error(result.error);
+    setUser((current) => (current ? { ...current, mustChangePassword: false } : current));
   };
 
   const deleteAccount = async (password: string) => {
