@@ -177,6 +177,22 @@ export class ApiAuthProvider implements AuthProviderInterface {
       return { success: false, error: messageFor(error) };
     }
   }
+
+  async deleteAccount(password: string): Promise<{ success: boolean; error?: string }> {
+    try {
+      // 403 wrong password, 409 only admin of a shared property: both carry a
+      // message meant for the person, shown as-is.
+      await this.request('/api/auth/me', {
+        method: 'DELETE',
+        body: JSON.stringify({ password }),
+      });
+      this.viewer = null;
+      this.knownUsers = [];
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: messageFor(error) };
+    }
+  }
 }
 
 /**

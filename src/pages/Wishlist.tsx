@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Navigation } from '@/components/Navigation';
 import { useOrganization } from '@/contexts/OrganizationContext';
 import { Button } from '@/components/ui/button';
+import { ConfirmDelete } from '@/components/common/ConfirmDelete';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -418,14 +419,16 @@ export default function Wishlist() {
                           <Tag className="h-4 w-4 mr-1" />
                           Record a price
                         </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => handleDelete(entry)}
-                          aria-label={`Remove ${entry.name}`}
+                        <ConfirmDelete
+                          title={`Remove ${entry.name} from the wishlist?`}
+                          description="The entry, the savings logged towards it and the prices you recorded for it are removed. This cannot be undone."
+                          confirmLabel="Remove"
+                          onConfirm={() => handleDelete(entry)}
                         >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                          <Button size="sm" variant="ghost" aria-label={`Remove ${entry.name}`}>
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </ConfirmDelete>
                       </div>
                     )}
 

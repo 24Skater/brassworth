@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useOrganization } from '@/contexts/OrganizationContext';
 import { Navigation } from '@/components/Navigation';
 import { Button } from '@/components/ui/button';
+import { ConfirmDelete } from '@/components/common/ConfirmDelete';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Dialog,
@@ -196,14 +197,16 @@ export default function Organizations() {
                     >
                       <Pencil className="h-4 w-4" />
                     </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => handleDelete(org.id)}
-                      aria-label={`Delete ${org.name}`}
+                    <ConfirmDelete
+                      title={`Delete ${org.name}?`}
+                      description="Everything in this property is deleted with it: its items, photos, receipts, locations, categories, loans and wishlist. This cannot be undone."
+                      confirmLabel="Delete property"
+                      onConfirm={() => handleDelete(org.id)}
                     >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
+                      <Button variant="ghost" size="icon" aria-label={`Delete ${org.name}`}>
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </ConfirmDelete>
                   </div>
                 </div>
               </CardHeader>
