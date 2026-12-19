@@ -4,7 +4,7 @@
 #
 # That is the whole thing. SQLite on a volume, no external database, no reverse
 # proxy required. Point a proxy at port 3000 when you want HTTPS, and set
-# NODE_ENV=production so the session cookie is marked Secure.
+# COOKIE_SECURE=true so the session cookie is marked Secure.
 
 services:
   brassworth:
@@ -19,6 +19,13 @@ services:
       DATABASE_URL: file:/app/data/brassworth.db
       # How long a session lasts before it has to be renewed.
       SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-168}
+      # COOKIE_SECURE is deliberately not set: this file serves plain http on
+      # the LAN, and a Secure cookie is never sent over http, so nobody could
+      # stay signed in. Set COOKIE_SECURE=true once a proxy gives you HTTPS.
+      # COOKIE_SECURE: 'true'
+      # Set to false to stop strangers creating accounts. The first account can
+      # always be created.
+      ALLOW_SIGNUP: ${ALLOW_SIGNUP:-true}
 
       # --- Optional: sign in through an identity provider ---
       # Leave these unset for local accounts only. All four are required
