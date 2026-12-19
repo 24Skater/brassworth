@@ -177,10 +177,11 @@ is listed as a known gap in [SECURITY.md](../SECURITY.md).
 There is no "forgot password" email. Instead:
 
 - **Server mode:** whoever runs the server resets it with
-  `docker exec brassworth npm run reset-password -- someone@example.com`, which prints a temporary password once. See
+  `docker exec brassworth npm run reset-password -- someone@example.com`, which prints a temporary password once. They must choose their own as soon as they
+  sign in. See
   [SELF_HOSTING.md](./SELF_HOSTING.md#resetting-a-password).
 - **Local-first mode:** an admin can reset someone else's password from their card on
-  the Users page, which shows a temporary password once. If the only admin forgets
+  the Users page, which shows a temporary password once; they choose their own at sign-in. If the only admin forgets
   theirs, there is no way back short of clearing browser data, so keep a backup.
 
 ### Is there two-factor authentication?

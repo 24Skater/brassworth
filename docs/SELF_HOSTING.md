@@ -553,8 +553,9 @@ docker exec brassworth npm run reset-password -- someone@example.com
 ```
 
 It prints a random temporary password once, signs that person out everywhere,
-and exits. Pass the password on and ask them to change it in **Settings →
-Account** straight away. It refuses accounts that sign in through your identity
+and exits. Pass the password on. When they sign in with it, every page is
+replaced by a "Choose a new password" screen, and the server refuses everything
+except changing it or signing out, until they pick a different password. It refuses accounts that sign in through your identity
 provider, which have no password. Use the container name from `docker ps` if
 yours is not `brassworth`.
 

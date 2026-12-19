@@ -35,6 +35,10 @@ export const users = sqliteTable(
      * to check.
      */
     passwordHash: text('password_hash'),
+    /** Set by an operator reset; every request but a password change is refused until cleared. */
+    mustChangePassword: integer('must_change_password', { mode: 'boolean' })
+      .notNull()
+      .default(false),
     ...timestamps,
   },
   (table) => ({

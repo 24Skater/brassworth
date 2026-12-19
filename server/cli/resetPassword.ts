@@ -31,7 +31,7 @@ async function main(): Promise<number> {
       case 'ok':
         console.log(`Temporary password for ${outcome.email}: ${outcome.temporaryPassword}`);
         console.log('They have been signed out everywhere.');
-        console.log('Ask them to sign in and change it in Settings → Account straight away.');
+        console.log('They will be asked to choose a new password as soon as they sign in.');
         return 0;
     }
   } finally {

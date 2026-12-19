@@ -281,6 +281,30 @@ describe('LocalStorageAuthProvider', () => {
       expect((await auth.login('member@example.com', temporaryPassword!)).user).not.toBeNull();
     });
 
+    it('asks an invited person to choose their own password, then stops asking', async () => {
+      const { temporaryPassword } = await auth.inviteUser(
+        'fresh@example.com',
+        'Fresh',
+        'org-1',
+        'VIEWER'
+      );
+
+      const { user } = await auth.login('fresh@example.com', temporaryPassword!);
+      expect(user?.mustChangePassword).toBe(true);
+
+      expect((await auth.changePassword(temporaryPassword!, temporaryPassword!)).error).toMatch(
+        /different/i
+      );
+      expect(await auth.changePassword(temporaryPassword!, 'my own long passphrase 7')).toEqual({
+        success: true,
+      });
+      expect(auth.getCurrentUser()?.mustChangePassword).toBe(false);
+      await auth.logout();
+      expect(
+        (await auth.login('fresh@example.com', 'my own long passphrase 7')).user?.mustChangePassword
+      ).toBe(false);
+    });
+
     it('will not reset your own password from the user list', async () => {
       const { user } = await auth.signup('self@example.com', PASSWORD, 'Self');
 

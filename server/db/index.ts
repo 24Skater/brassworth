@@ -245,6 +245,7 @@ export async function migrate(client: Client): Promise<void> {
   await addColumnIfMissing(client, 'items', 'purchase_location', 'TEXT');
   await addColumnIfMissing(client, 'items', 'purchase_source_name', 'TEXT');
   await addColumnIfMissing(client, 'organizations', 'currency', 'TEXT');
+  await addColumnIfMissing(client, 'users', 'must_change_password', 'INTEGER NOT NULL DEFAULT 0');
 }
 
 /**

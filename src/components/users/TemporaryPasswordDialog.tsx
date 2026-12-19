@@ -39,8 +39,8 @@ export function TemporaryPasswordDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>Temporary password for {personName}</AlertDialogTitle>
           <AlertDialogDescription>
-            Give this to {personName}. It is shown only once. Ask them to sign in and change it in
-            Settings → Account.
+            Give this to {personName}. It is shown only once. They will be asked to choose their own
+            password as soon as they sign in.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <div className="flex items-center gap-2">
