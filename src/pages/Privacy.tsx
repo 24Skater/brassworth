@@ -82,10 +82,6 @@ export default function Privacy() {
             service sees your IP address.
           </p>
           <p>
-            Reading a PDF receipt downloads the PDF reader from the cdnjs CDN
-            (cdnjs.cloudflare.com), which also sees your IP address.
-          </p>
-          <p>
             In server mode, your data goes to this install&apos;s server. Apart from these, the app
             itself sends nothing to third parties.
           </p>

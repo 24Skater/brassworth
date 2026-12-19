@@ -1,10 +1,12 @@
 import { createWorker } from 'tesseract.js';
 import * as pdfjsLib from 'pdfjs-dist';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { ReceiptParserProvider, ParsedReceipt } from '../types';
 import { parseReceiptText } from '../utils/textParser';
 
 // Configure PDF.js worker
-pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.js`;
+// Served by the app itself, so PDF receipts work under the CSP and contact no CDN.
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 export class ClientSideReceiptParser implements ReceiptParserProvider {
   async parseImage(file: File): Promise<ParsedReceipt> {

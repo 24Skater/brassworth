@@ -341,8 +341,8 @@ Two things to know before you paste it in:
   inside the record, not as files.
 - Receipt scanning and OCR load code from public CDNs at the moment they are
   first used: `tesseract.js` fetches its worker, its wasm core and its language
-  data from `https://cdn.jsdelivr.net`, and the PDF reader loads its worker from
-  `https://cdnjs.cloudflare.com`. If you use those features, add both hosts to
+  data from `https://cdn.jsdelivr.net`. The app's own CSP already allows it; if you
+  set a CSP in your proxy as well, add that host to
   `script-src`, `worker-src` and `connect-src`. If you do not, leave them out and
   the rest of the app is unaffected.
 
