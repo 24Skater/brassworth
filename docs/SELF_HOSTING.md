@@ -130,6 +130,18 @@ effect.
 | `NODE_ENV`          | No, but set it | unset                                                                       | `production` is the only value that marks the session cookie `Secure`. See [below](#why-node_envproduction-matters). |
 | `SESSION_TTL_HOURS` | No             | `168`                                                                       | Session lifetime, in hours. Also sets the cookie's `Max-Age`.                                                        |
 
+### Sign-up, proxy and privacy
+
+| Variable                | Required | Default | What it does                                                                                                                                      |
+| ----------------------- | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `COOKIE_SECURE`         | No       | `false` | Set `true` when the app is served over HTTPS so the session cookie is marked `Secure`.                                                            |
+| `TRUST_PROXY`           | No       | `false` | Set `true` behind a reverse proxy so rate limits see each visitor's real IP, not the proxy's. Leave it `false` if clients reach the app directly. |
+| `ALLOW_SIGNUP`          | No       | `true`  | Set `false` to close sign-up once the first account exists.                                                                                       |
+| `VITE_OPERATOR_CONTACT` | No       | unset   | **Build-time.** Your contact details, shown on the in-app `/privacy` page. Rebuild the image after changing it.                                   |
+
+Login, sign-up and password-change requests are rate limited, and the Node server
+sets security headers itself.
+
 ### Single sign-on
 
 | Variable             | Required | Default                  | What it does                                                                               |
@@ -475,6 +487,31 @@ app in server mode is a client for a Node process that owns the database,
 enforces roles and issues session cookies. A static host runs no process. If you
 want the server somewhere other than your own hardware, run this container on a
 host that can run containers.
+
+---
+
+## Your responsibilities as the operator
+
+If you run an install for other people (a household, a church, a small business), you
+are the controller of the personal data in it. The Brassworth project receives no data
+from your install and cannot see it. This is not legal advice, and following this list
+does not make an install compliant with any law.
+
+- **Publish a privacy notice.** Start from [the template](./PRIVACY_TEMPLATE.md), and
+  set `VITE_OPERATOR_CONTACT` at build time so the in-app `/privacy` page names you.
+- **Answer access and erasure requests.** Users can delete their own account in
+  Settings, then Account. For anything else, such as export or correction, you do it
+  or help them do it.
+- **Mind borrowers.** Loan records hold names of people with no account. They can only
+  reach you, not the app, so give them a way to.
+- **Decide backup retention.** Deleted data persists in backups until they expire. Pick
+  a period and keep to it. See [Backup and restore](./BACKUP.md).
+- **Use HTTPS and set `COOKIE_SECURE=true`.** Also set `NODE_ENV=production`.
+- **Consider `ALLOW_SIGNUP=false`** on any install reachable from the internet, once
+  your own accounts exist.
+- **Set `TRUST_PROXY=true`** if you run behind a reverse proxy, or rate limits will
+  count every visitor as the proxy.
+- **Take care with minors.** If you record anyone under 18, restrict who sees it.
 
 ---
 

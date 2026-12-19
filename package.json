@@ -24,6 +24,7 @@
   "homepage": "https://github.com/24Skater/brassworth#readme",
   "scripts": {
     "dev": "vite",
+    "notices": "node scripts/third-party-notices.mjs",
     "build": "vite build",
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
