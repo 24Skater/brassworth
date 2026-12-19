@@ -180,6 +180,9 @@ nothing runs in the background, and nothing will change a price while you are no
 
 There is a price checker in the codebase, and it is tested, but it is connected to no route
 and nothing calls it. The `PRICE_WATCH_ENABLED` setting currently has no effect at all.
+When it is connected it will only fetch public https pages: it refuses private and internal
+addresses, re-checks every redirect, and stops reading after 2 MB, so a wishlist link cannot
+be used to reach your own network.
 Manual price entry needs none of it and works fully.
 
 If you want price history, record what you see when you see it. Every feature on this page,

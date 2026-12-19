@@ -1,5 +1,6 @@
 import { findStructuredPrice, type StructuredPrice } from './structured';
 import { USER_AGENT, isAllowed, parseRobots, type RobotsRules } from './robots';
+import { UnsafeUrlError, assertPublicUrl, readCapped, safeFetch, type LookupFn } from './safeFetch';
 
 /**
  * Checking a watched price.
@@ -12,6 +13,7 @@ import { USER_AGENT, isAllowed, parseRobots, type RobotsRules } from './robots';
  *   - robots.txt is fetched once per host and obeyed
  *   - one request per host at a time, with a minimum gap between them
  *   - only https, and only structured data — never the rendered HTML
+ *   - never a private or internal address, even after a redirect (see safeFetch)
  *   - a short timeout and a small response cap, so a slow or enormous page
  *     cannot hold the job open or exhaust memory
  */
@@ -56,18 +58,30 @@ export interface CheckerOptions {
   fetchImpl?: typeof fetch;
   throttle?: HostThrottle;
   now?: () => number;
+  /** DNS lookup, replaceable in tests. */
+  lookup?: LookupFn;
 }
 
 export class PriceChecker {
   private readonly doFetch: typeof fetch;
   private readonly throttle: HostThrottle;
   private readonly now: () => number;
+  private readonly lookup?: LookupFn;
   private readonly robotsByHost = new Map<string, RobotsRules | null>();
 
   constructor(options: CheckerOptions = {}) {
     this.doFetch = options.fetchImpl ?? ((...args) => fetch(...args));
     this.throttle = options.throttle ?? new HostThrottle();
     this.now = options.now ?? (() => Date.now());
+    this.lookup = options.lookup;
+  }
+
+  private fetchSafely(url: string, init: RequestInit): Promise<Response> {
+    return safeFetch(
+      url,
+      { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
+      { fetchImpl: this.doFetch, lookup: this.lookup }
+    );
   }
 
   private async loadRobots(origin: string, host: string): Promise<RobotsRules | null> {
@@ -75,9 +89,8 @@ export class PriceChecker {
 
     let rules: RobotsRules | null;
     try {
-      const response = await this.doFetch(`${origin}/robots.txt`, {
+      const response = await this.fetchSafely(`${origin}/robots.txt`, {
         headers: { 'user-agent': USER_AGENT },
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
 
       if (response.status === 404) {
@@ -87,7 +100,7 @@ export class PriceChecker {
       } else if (!response.ok) {
         rules = null;
       } else {
-        rules = parseRobots(await response.text());
+        rules = parseRobots(await readCapped(response, MAX_BYTES));
       }
     } catch {
       // Could not ask, so do not proceed.
@@ -106,9 +119,13 @@ export class PriceChecker {
       return { status: 'refused', reason: 'That is not a valid address.' };
     }
 
-    // Plain http would leak the fact of the check and is trivially spoofable.
-    if (url.protocol !== 'https:') {
-      return { status: 'refused', reason: 'Only https addresses are checked.' };
+    // Plain http would leak the fact of the check and is trivially spoofable;
+    // a private address would turn the checker into a way into the local network.
+    try {
+      await assertPublicUrl(url, this.lookup);
+    } catch (error) {
+      if (error instanceof UnsafeUrlError) return { status: 'refused', reason: error.message };
+      return { status: 'error', reason: 'Could not look up that address.' };
     }
 
     const rules = await this.loadRobots(url.origin, url.host);
@@ -128,20 +145,18 @@ export class PriceChecker {
 
     let html: string;
     try {
-      const response = await this.doFetch(url.href, {
+      const response = await this.fetchSafely(url.href, {
         headers: { 'user-agent': USER_AGENT, accept: 'text/html' },
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-        redirect: 'follow',
       });
 
       if (!response.ok) {
         return { status: 'error', reason: `The site responded ${response.status}.` };
       }
 
-      const body = await response.text();
-      // Truncating still leaves the JSON-LD, which sits in the head.
-      html = body.length > MAX_BYTES ? body.slice(0, MAX_BYTES) : body;
-    } catch {
+      // Stopping at the cap still leaves the JSON-LD, which sits in the head.
+      html = await readCapped(response, MAX_BYTES);
+    } catch (error) {
+      if (error instanceof UnsafeUrlError) return { status: 'refused', reason: error.message };
       return { status: 'error', reason: 'Could not reach that page.' };
     }
 

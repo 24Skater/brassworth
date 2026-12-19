@@ -20,15 +20,15 @@ This page owns the environment variables. Backup and restore live in
 | Optional single sign-on           | OIDC with PKCE, off unless you configure it.                                                                                   |
 | Optional vendor catalogue         | A server-held API key for a gear catalogue feed, off unless you configure it.                                                  |
 
-| You do not get    | Why it matters                                                                                                                     |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| HTTPS             | The container speaks plain HTTP on 3000. Terminate TLS in your own proxy. See [Putting it behind HTTPS](#putting-it-behind-https). |
-| A published image | Nothing is pushed to a registry. You clone the repository and build locally.                                                       |
-| Invitations       | There is no route to add a second person to a property yet. Treat server mode as single-user with a real boundary.                 |
-| Password reset    | There is no reset route and no email. A forgotten password means editing the database.                                             |
-| File storage      | Photos and documents are embedded in records as `data:` URLs, not written to disk as files. A few photos make records large.       |
-| Automatic backups | Nothing is backed up for you. See [Backup and restore](./BACKUP.md).                                                               |
-| Price watching    | `PRICE_WATCH_ENABLED` is read by the checker but no route calls it. It does nothing today.                                         |
+| You do not get     | Why it matters                                                                                                                           |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| HTTPS              | The container speaks plain HTTP on 3000. Terminate TLS in your own proxy. See [Putting it behind HTTPS](#putting-it-behind-https).       |
+| A published image  | Nothing is pushed to a registry. You clone the repository and build locally.                                                             |
+| Invitations        | There is no route to add a second person to a property yet. Treat server mode as single-user with a real boundary.                       |
+| Self-service reset | There is no email, so no "forgot password" link. You reset passwords from the server; see [Resetting a password](#resetting-a-password). |
+| File storage       | Photos and documents are embedded in records as `data:` URLs, not written to disk as files. A few photos make records large.             |
+| Automatic backups  | Nothing is backed up for you. See [Backup and restore](./BACKUP.md).                                                                     |
+| Price watching     | `PRICE_WATCH_ENABLED` is read by the checker but no route calls it. It does nothing today.                                               |
 
 ---
 
@@ -540,8 +540,27 @@ browser discards the session cookie. Put it behind HTTPS, or unset
 
 Signup requires a name, a valid email address, and a password of **at least 12
 characters**. A shorter password is rejected with exactly that message. If you
-get "That email address is already registered", the account exists but there is
-no password reset route.
+get "That email address is already registered", the account exists; reset its
+password as described in [Resetting a password](#resetting-a-password).
+
+### Resetting a password
+
+There is no email, so nobody can reset their own forgotten password. As the
+operator, run this on the server:
+
+```bash
+docker exec brassworth npm run reset-password -- someone@example.com
+```
+
+It prints a random temporary password once, signs that person out everywhere,
+and exits. Pass the password on and ask them to change it in **Settings →
+Account** straight away. It refuses accounts that sign in through your identity
+provider, which have no password. Use the container name from `docker ps` if
+yours is not `brassworth`.
+
+This is a command rather than a button on purpose: property admins cannot reset
+each other's passwords over the web, so one property's admin can never take over
+an account that holds other properties.
 
 ### OIDC redirect mismatch
 
