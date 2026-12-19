@@ -7,6 +7,7 @@ import { useOrganization } from '@/contexts/OrganizationContext';
 import { useRoles } from '@/contexts/RolesContext';
 import { getRoleLabel } from '@/lib/auth/permissions';
 import { ChangePasswordForm, DisplayNameForm } from './ProfileForms';
+import { DeleteAccountCard } from './DeleteAccount';
 
 const onServer = import.meta.env.VITE_STORAGE_PROVIDER === 'api';
 
@@ -62,6 +63,7 @@ export function AccountSettings() {
       </Card>
       <DisplayNameForm key={user.name} currentName={user.name} />
       <ChangePasswordForm />
+      <DeleteAccountCard />
     </div>
   );
 }

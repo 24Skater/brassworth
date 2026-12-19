@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { screen, waitFor, act, renderHook } from '@testing-library/react';
+import { screen, waitFor, act, renderHook, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderPage, seed, TEST_ORG } from '../helpers/renderPage';
 import Settings from '@/pages/Settings';
@@ -121,6 +121,28 @@ describe('Settings', () => {
         'Renamed Tester'
       );
     });
+  });
+
+  it('needs your password before it will delete your account', async () => {
+    const user = userEvent.setup();
+    renderPage(<Settings />);
+    await user.click(await screen.findByRole('tab', { name: /account/i }));
+
+    await user.click(await screen.findByRole('button', { name: /^delete account$/i }));
+    const dialog = await screen.findByRole('alertdialog');
+    const confirm = within(dialog).getByRole('button', { name: /delete my account/i });
+    expect(confirm).toBeDisabled();
+    expect(within(dialog).getByText(/stay in this browser/i)).toBeInTheDocument();
+
+    await user.type(within(dialog).getByLabelText('Current password'), 'not the password');
+    expect(confirm).toBeEnabled();
+    await user.click(confirm);
+
+    // The seeded account has no real hash, so the password is refused and the account stays.
+    await waitFor(() =>
+      expect(JSON.parse(localStorage.getItem('brassworth_all_users') ?? '[]')).toHaveLength(1)
+    );
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
   });
 
   it('will not submit a password change whose confirmation does not match', async () => {

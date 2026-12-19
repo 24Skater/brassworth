@@ -10,6 +10,8 @@ import {
 import { User, UserRole } from '@/types';
 import { createAuthProvider } from '@/lib/auth';
 import { clearApiCache } from '@/lib/storage/apiCache';
+import { SESSION_EXPIRED_EVENT } from '@/lib/storage/providers/apiProvider';
+import { toast } from 'sonner';
 
 // Session check interval (5 minutes)
 const SESSION_CHECK_INTERVAL = 5 * 60 * 1000;
@@ -32,6 +34,8 @@ interface AuthContextType {
   removeUser: (userId: string, organizationId: string) => Promise<void>;
   updateProfile: (name: string) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  /** Delete the signed-in account. The caller decides where to go next. */
+  deleteAccount: (password: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -82,6 +86,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const interval = setInterval(checkSession, SESSION_CHECK_INTERVAL);
     return () => clearInterval(interval);
   }, [checkSession]);
+
+  // The server answered 401 mid-use: the session ended (expired, revoked, or
+  // signed out elsewhere). Say so once; isSessionExpired sends the app to /auth.
+  // Only while signed in; the toast id keeps a burst of 401s to one message.
+  useEffect(() => {
+    if (!user) return;
+    const onExpired = () => {
+      toast.error('Your session has ended. Please sign in again.', { id: 'session-expired' });
+      void clearApiCache();
+      setUser(null);
+      setIsSessionExpired(true);
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+  }, [user]);
 
   const signup = async (email: string, password: string, name: string) => {
     const result = await authProvider.signup(email, password, name);
@@ -157,6 +176,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (result.error) throw new Error(result.error);
   };
 
+  const deleteAccount = async (password: string) => {
+    const result = await authProvider.deleteAccount(password);
+    if (result.error) throw new Error(result.error);
+    void clearApiCache();
+    setUser(null);
+    setIsSessionExpired(false);
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -172,6 +199,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         removeUser,
         updateProfile,
         changePassword,
+        deleteAccount,
       }}
     >
       {children}

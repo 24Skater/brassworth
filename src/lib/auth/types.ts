@@ -31,6 +31,8 @@ export interface AuthProviderInterface {
     currentPassword: string,
     newPassword: string
   ): Promise<{ success: boolean; error?: string }>;
+  /** Delete the signed-in account after checking its password, then sign out. */
+  deleteAccount(password: string): Promise<{ success: boolean; error?: string }>;
 }
 
 export interface RoleProviderInterface {

@@ -62,6 +62,28 @@ describe('LocalStorageAuthProvider', () => {
       expect(result.success).toBe(false);
       expect(result.error).toMatch(/too weak/i);
     });
+
+    it('will not delete the account without the right password', async () => {
+      await auth.signup('keep@example.com', PASSWORD, 'Keep');
+
+      const result = await auth.deleteAccount('wrong password here');
+
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/current password/i);
+      expect(auth.getCurrentUser()?.email).toBe('keep@example.com');
+    });
+
+    it('deletes the account, its roles, and signs out, so it cannot sign in again', async () => {
+      const { user } = await auth.signup('gone@example.com', PASSWORD, 'Gone');
+      new LocalStorageRoleProvider().setUserRole(user!.id, 'org-1', 'ADMIN');
+
+      expect(await auth.deleteAccount(PASSWORD)).toEqual({ success: true });
+
+      expect(auth.getCurrentUser()).toBeNull();
+      expect(auth.listUsers().some((u) => u.email === 'gone@example.com')).toBe(false);
+      expect(new LocalStorageRoleProvider().getUserRole(user!.id, 'org-1')).toBeNull();
+      expect((await auth.login('gone@example.com', PASSWORD)).user).toBeNull();
+    });
   });
 
   describe('signup', () => {

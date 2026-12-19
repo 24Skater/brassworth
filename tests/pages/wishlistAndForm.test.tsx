@@ -173,6 +173,10 @@ describe('Wishlist', () => {
     await screen.findByText('Track Saw');
 
     await user.click(screen.getByRole('button', { name: /remove track saw/i }));
+    // Nothing is deleted until the confirmation is accepted.
+    const confirm = await screen.findByRole('alertdialog');
+    expect(await storage.getWishlistEntries()).toHaveLength(1);
+    await user.click(within(confirm).getByRole('button', { name: /^remove$/i }));
 
     await waitFor(async () => {
       expect(await storage.getWishlistEntries()).toHaveLength(0);
