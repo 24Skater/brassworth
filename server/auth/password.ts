@@ -16,13 +16,49 @@ function scrypt(
   keylen: number,
   options: ScryptOptions
 ): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    scryptCallback(password, salt, keylen, options, (error, derived) => {
-      if (error) reject(error);
-      else resolve(derived);
-    });
-  });
+  return hashing(
+    () =>
+      new Promise((resolve, reject) => {
+        scryptCallback(password, salt, keylen, options, (error, derived) => {
+          if (error) reject(error);
+          else resolve(derived);
+        });
+      })
+  );
 }
+
+export class ServerBusyError extends Error {
+  constructor() {
+    super('The server is busy. Try again in a moment.');
+  }
+}
+
+/**
+ * Run at most `max` tasks at once, queue up to `maxWaiting` more, and refuse
+ * the rest with ServerBusyError instead of letting the queue grow unbounded.
+ */
+export function limitConcurrency(max: number, maxWaiting: number) {
+  let running = 0;
+  const waiting: Array<() => void> = [];
+  return async function run<T>(task: () => Promise<T>): Promise<T> {
+    if (running < max) running++;
+    else if (waiting.length >= maxWaiting) throw new ServerBusyError();
+    else await new Promise<void>((resolve) => waiting.push(resolve));
+    try {
+      return await task();
+    } finally {
+      // Hand the slot straight to the next waiter, or give it back.
+      const next = waiting.shift();
+      if (next) next();
+      else running--;
+    }
+  };
+}
+
+// Each hash is ~1 s of CPU and ~128 MiB, and unknown accounts hash too (for
+// constant time), so a burst of logins could otherwise exhaust the host. Four
+// matches libuv's default thread pool, where scrypt runs anyway.
+const hashing = limitConcurrency(4, 32);
 
 /**
  * Password hashing.

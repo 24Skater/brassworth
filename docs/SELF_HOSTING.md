@@ -131,12 +131,12 @@ effect.
 
 ### Sign-up, proxy and privacy
 
-| Variable                | Required | Default | What it does                                                                                                                                      |
-| ----------------------- | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `COOKIE_SECURE`         | No       | `false` | Set `true` when the app is served over HTTPS so the session cookie is marked `Secure`.                                                            |
-| `TRUST_PROXY`           | No       | `false` | Set `true` behind a reverse proxy so rate limits see each visitor's real IP, not the proxy's. Leave it `false` if clients reach the app directly. |
-| `ALLOW_SIGNUP`          | No       | `true`  | Set `false` to close sign-up once the first account exists.                                                                                       |
-| `VITE_OPERATOR_CONTACT` | No       | unset   | **Build-time.** Your contact details, shown on the in-app `/privacy` page. Rebuild the image after changing it.                                   |
+| Variable                | Required | Default | What it does                                                                                                                                                                                                                                                                                                                                                                          |
+| ----------------------- | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `COOKIE_SECURE`         | No       | `false` | Set `true` when the app is served over HTTPS so the session cookie is marked `Secure`.                                                                                                                                                                                                                                                                                                |
+| `TRUST_PROXY`           | No       | `false` | Set `true` behind a reverse proxy so rate limits see each visitor's real IP, not the proxy's. The app then trusts only the **rightmost** `X-Forwarded-For` entry, the one your proxy adds; everything to its left is client-supplied and ignored. Exactly one trusted proxy is supported, so do not chain proxies in front of it. Leave it `false` if clients reach the app directly. |
+| `ALLOW_SIGNUP`          | No       | `true`  | Set `false` to close sign-up once the first account exists.                                                                                                                                                                                                                                                                                                                           |
+| `VITE_OPERATOR_CONTACT` | No       | unset   | **Build-time.** Your contact details, shown on the in-app `/privacy` page. Rebuild the image after changing it.                                                                                                                                                                                                                                                                       |
 
 Login, sign-up and password-change requests are rate limited, and the Node server
 sets security headers itself.
@@ -231,6 +231,8 @@ server's own limits. The security headers come from the app itself.
 
 Run the ordinary `docker-compose.yml` and point your proxy at port 3000. Set `COOKIE_SECURE=true` and `TRUST_PROXY=true`, and make
 sure your proxy overwrites `X-Forwarded-For` rather than appending to it. The
+app reads only the rightmost entry, and supports exactly one proxy hop; behind
+two (a CDN plus nginx, say) it would see the CDN's address, not the visitor's. The
 `limit_req` block in `nginx.prod.conf` is a useful extra layer.
 
 First, stop publishing the port to the world. If the proxy runs on the same
