@@ -1,18 +1,18 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { renderHook, screen, waitFor, within } from '@testing-library/react';
+import { useToast } from '@/hooks/use-toast';
 import userEvent from '@testing-library/user-event';
 import { renderPage, seed, TEST_ORG } from '../helpers/renderPage';
 import { storage } from '@/lib/storage';
 import Items from '@/pages/Items';
 import type { Item } from '@/types';
-import * as XLSX from 'xlsx';
+import { csvToRecords, downloadCsv } from '@/lib/csv';
 
-// The export hands the workbook to XLSX, which writes the file itself. jsdom
-// cannot save a file, so the write is stubbed and the rows it was given are
-// what the tests assert on.
-vi.mock('xlsx', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('xlsx')>();
-  return { ...actual, writeFile: vi.fn() };
+// jsdom cannot save a file, so the download is stubbed and the CSV it was
+// given is what the tests assert on.
+vi.mock('@/lib/csv', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/csv')>();
+  return { ...actual, downloadCsv: vi.fn() };
 });
 
 function makeItem(overrides: Partial<Item> = {}): Item {
@@ -186,7 +186,7 @@ describe('Items actions', () => {
 
   describe('exporting', () => {
     beforeEach(() => {
-      vi.mocked(XLSX.writeFile).mockClear();
+      vi.mocked(downloadCsv).mockClear();
     });
 
     it('exports the visible items', async () => {
@@ -196,7 +196,7 @@ describe('Items actions', () => {
 
       await user.click(screen.getByRole('button', { name: /^export$/i }));
 
-      expect(XLSX.writeFile).toHaveBeenCalled();
+      expect(downloadCsv).toHaveBeenCalled();
     });
 
     it('names the file after the property', async () => {
@@ -206,8 +206,8 @@ describe('Items actions', () => {
 
       await user.click(screen.getByRole('button', { name: /^export$/i }));
 
-      const filename = vi.mocked(XLSX.writeFile).mock.calls[0]?.[1];
-      expect(filename).toMatch(/Test Workshop.*items.*\.xlsx/);
+      const filename = vi.mocked(downloadCsv).mock.calls[0]?.[0];
+      expect(filename).toMatch(/Test Workshop.*items.*\.csv$/);
     });
 
     it('exports only what the search left on screen', async () => {
@@ -220,12 +220,61 @@ describe('Items actions', () => {
 
       await user.click(screen.getByRole('button', { name: /^export$/i }));
 
-      // The sheet holds the one row still showing, not everything in storage.
-      const workbook = vi.mocked(XLSX.writeFile).mock.calls[0]?.[0];
-      const sheet = workbook?.Sheets?.['Items'];
-      const rows = sheet ? XLSX.utils.sheet_to_json(sheet) : [];
+      // The file holds the one row still showing, not everything in storage.
+      const rows = csvToRecords(vi.mocked(downloadCsv).mock.calls[0]?.[1] ?? '');
       expect(rows).toHaveLength(1);
-      expect((rows[0] as { Name?: string })?.Name).toBe('Table Saw');
+      expect(rows[0]?.Name).toBe('Table Saw');
+    });
+  });
+
+  describe('importing', () => {
+    async function openImport() {
+      const user = userEvent.setup({ applyAccept: false });
+      renderPage(<Items />);
+      await screen.findByText('Cordless Drill');
+      await user.click(screen.getByRole('button', { name: /^import$/i }));
+      const dialog = await screen.findByRole('dialog');
+      const input = dialog.querySelector('input[type="file"]') as HTMLInputElement;
+      return { user, dialog, input };
+    }
+
+    it('accepts CSV files in the picker', async () => {
+      const { input } = await openImport();
+
+      expect(input.accept).toBe('.csv,text/csv');
+    });
+
+    it('adds the rows of a CSV, creating missing categories and locations', async () => {
+      const { user, input } = await openImport();
+      const csv =
+        '﻿Name,Category,Location,Brand,Quantity,Purchase Price\r\n' +
+        '"Mitre Saw, 10""",Power Tools,Shed,Makita,2,399.99\r\n';
+
+      await user.upload(input, new File([csv], 'items.csv', { type: 'text/csv' }));
+
+      await waitFor(async () => {
+        const saw = (await storage.getItems()).find((i) => i.name === 'Mitre Saw, 10"');
+        expect(saw).toMatchObject({ brand: 'Makita', quantity: 2, purchasePrice: 399.99 });
+      });
+      const locations = await storage.getLocations();
+      expect(locations.map((l) => l.name)).toContain('Shed');
+      const categories = await storage.getCategories();
+      expect(categories.filter((c) => c.name === 'Power Tools')).toHaveLength(1);
+    });
+
+    it('asks for CSV when given an Excel workbook', async () => {
+      const { user, input } = await openImport();
+      const before = (await storage.getItems()).length;
+
+      // No Toaster is mounted in page tests, so read the toast store directly.
+      const toasts = renderHook(() => useToast());
+
+      await user.upload(input, new File(['PK'], 'items.xlsx'));
+
+      await waitFor(() =>
+        expect(toasts.result.current.toasts.map((t) => t.title)).toContain('Save it as CSV first')
+      );
+      expect(await storage.getItems()).toHaveLength(before);
     });
   });
 });

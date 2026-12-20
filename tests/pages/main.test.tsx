@@ -350,7 +350,7 @@ describe('Settings', () => {
     await user.click(await screen.findByRole('tab', { name: /data/i }));
 
     expect(await screen.findByRole('button', { name: /download backup/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /export to excel/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /export to csv/i })).toBeInTheDocument();
   });
 
   it('warns that data lives only in this browser', async () => {

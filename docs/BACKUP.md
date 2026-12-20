@@ -206,9 +206,9 @@ For a server restore, `curl http://localhost:3000/api/health` should return
 - **Anything outside Brassworth.** Receipt images you scanned are stored as documents
   and photos and do come across; the original files on your disk are your own problem.
 
-## Excel export is not a backup
+## CSV export is not a backup
 
-Settings and the Items screen both offer Excel export. It is useful — it opens in a
+Settings and the Items screen both offer CSV export. It is useful — it opens in a
 spreadsheet, and it is the right tool for handing a list to somebody else.
 
 It is not a backup. It contains items, and only some of their fields. It has no
@@ -216,7 +216,7 @@ lifecycle history, no wishlist, no savings, no price observations, no photos, no
 properties and no roles. Restoring from it would lose the parts of Brassworth that make
 it Brassworth.
 
-Use Excel export to share. Use the JSON backup to not lose things.
+Use CSV export to share. Use the JSON backup to not lose things.
 
 ---
 
