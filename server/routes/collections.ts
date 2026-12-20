@@ -38,6 +38,7 @@ const itemSchema = z.object({
   serialNumber: optionalString,
   gearProfileId: optionalString,
   purchaseDate: optionalString,
+  warrantyUntil: optionalString,
   purchasePrice: z.number().optional().nullable(),
   purchaseLocation: z.enum(['STORE', 'ONLINE', 'DONATION', 'OTHER']).optional().nullable(),
   purchaseSourceName: optionalString,

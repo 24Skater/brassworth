@@ -402,6 +402,10 @@ Maintenance and service schedules, warranty expiry, an insurance claim packet, r
 whoever is holding an overdue loan. All of it folds over `ItemEvent`, which is why it can wait
 without becoming harder. Same caveat as Phase 8.
 
+- [x] Warranty end date on an item, with warranties ending or recently expired, and overdue
+      loans and repairs, gathered in a "Needs attention" card on the dashboard. A field on the
+      item rather than an event, and no reminders or notifications yet.
+
 ---
 
 ## Release milestones

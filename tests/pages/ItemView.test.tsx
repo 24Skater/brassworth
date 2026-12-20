@@ -76,6 +76,15 @@ describe('ItemView', () => {
     expect(await screen.findByTestId('value-summary')).toBeInTheDocument();
   });
 
+  it('shows when the warranty ends and flags one that has expired', async () => {
+    const item = await seedItem({ warrantyUntil: '2020-05-01' });
+
+    renderPage(<ItemView />, { route: `/items/${item.id}`, path: '/items/:id' });
+
+    const line = await screen.findByTestId('warranty-line');
+    expect(line).toHaveTextContent(/Warranty until .*\(expired\)/);
+  });
+
   it('says so when the item does not exist', async () => {
     renderPage(<ItemView />, { route: '/items/missing', path: '/items/:id' });
 

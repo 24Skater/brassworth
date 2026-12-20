@@ -152,6 +152,23 @@ describe('ApiStorageProvider', () => {
     expect(item?.purchaseSourceName).toBe('The Home Depot');
   });
 
+  it('keeps a warranty end date', async () => {
+    await signUpAndSelectOrg();
+
+    await h.storage.createItem({
+      organizationId: 'x',
+      name: 'Track Saw',
+      condition: 'GOOD',
+      quantity: 1,
+      isArchived: false,
+      tags: [],
+      warrantyUntil: '2027-03-01',
+    });
+
+    const [item] = await h.storage.getItems();
+    expect(item?.warrantyUntil).toBe('2027-03-01');
+  });
+
   it('keeps where an item was bought through a bulk replace, as import does', async () => {
     const orgId = await signUpAndSelectOrg();
 
