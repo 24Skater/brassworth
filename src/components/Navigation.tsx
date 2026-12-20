@@ -17,6 +17,7 @@ import {
   Heart,
   QrCode,
   Search,
+  FileText,
 } from 'lucide-react';
 import { NavLink } from './NavLink';
 import { openCommandPalette } from './CommandPalette';
@@ -104,6 +105,9 @@ export function Navigation() {
                   </MobileNavLink>
                   <MobileNavLink to="/labels" icon={QrCode} onClick={closeMobileMenu}>
                     Labels
+                  </MobileNavLink>
+                  <MobileNavLink to="/report" icon={FileText} onClick={closeMobileMenu}>
+                    Report
                   </MobileNavLink>
                   <MobileNavLink to="/settings" icon={SettingsIcon} onClick={closeMobileMenu}>
                     Settings
@@ -202,6 +206,9 @@ export function Navigation() {
           </NavLink>
           <NavLink to="/labels" icon={QrCode}>
             Labels
+          </NavLink>
+          <NavLink to="/report" icon={FileText}>
+            Report
           </NavLink>
           <NavLink to="/settings" icon={SettingsIcon}>
             Settings

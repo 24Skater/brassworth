@@ -1,4 +1,4 @@
-import type { Category, Item, ItemEvent, Location } from '@/types';
+import type { Category, Item, ItemEvent, ItemStatus, Location } from '@/types';
 import { costOfOwnership, currentValue, resolveAcquisition } from '@/lib/valuation';
 import { deriveStatus } from '@/lib/lifecycle';
 
@@ -245,4 +245,105 @@ export function reportToCsv(rows: readonly ReportRow[]): string {
 /** e.g. brassworth-report-2026-09-05.csv */
 export function reportFileName(date = new Date()): string {
   return `brassworth-report-${date.toISOString().split('T')[0]}.csv`;
+}
+
+export interface InventoryLine {
+  item: Item;
+  category: string;
+  status: ItemStatus;
+  /** False for archived, sold and lost items: listed when asked for, never totalled. */
+  held: boolean;
+  purchaseDate?: string;
+  purchasePrice?: number;
+  currentValue?: number;
+}
+
+export interface InventoryGroup {
+  location: string;
+  lines: InventoryLine[];
+  purchaseTotal: number;
+  currentTotal: number;
+}
+
+export interface InventoryReport {
+  groups: InventoryGroup[];
+  /** Lines listed, gone ones included when they were asked for. */
+  count: number;
+  purchaseTotal: number;
+  currentTotal: number;
+}
+
+const NO_LOCATION = 'No location';
+
+/**
+ * The printable inventory: items grouped by location, then by category and
+ * name within each, with subtotals and a grand total.
+ *
+ * Gone items (archived, sold, lost) are left out unless `includeGone` is set,
+ * and even then they never count toward a total — an insurer covers what you
+ * still have, not what you sold last year.
+ */
+export function inventoryReport(
+  items: readonly Item[],
+  eventsByItem: Map<string, ItemEvent[]>,
+  categories: readonly Category[],
+  locations: readonly Location[],
+  options: { includeGone?: boolean } = {},
+  now: Date = new Date()
+): InventoryReport {
+  const categoryNames = new Map(categories.map((c) => [c.id, c.name]));
+  const locationNames = new Map(locations.map((l) => [l.id, l.name]));
+  const groups = new Map<string, InventoryGroup>();
+
+  for (const item of items) {
+    const events = eventsByItem.get(item.id) ?? [];
+    const held = isHeld(item, events);
+    if (!held && !options.includeGone) continue;
+
+    const acquisition = resolveAcquisition(item, events);
+    const line: InventoryLine = {
+      item,
+      category: (item.categoryId && categoryNames.get(item.categoryId)) || 'Uncategorised',
+      status: deriveStatus(events),
+      held,
+      purchaseDate: acquisition.at?.split('T')[0],
+      purchasePrice: acquisition.price,
+      currentValue: currentValue(item, events, now),
+    };
+
+    const location = (item.locationId && locationNames.get(item.locationId)) || NO_LOCATION;
+    const group = groups.get(location) ?? {
+      location,
+      lines: [],
+      purchaseTotal: 0,
+      currentTotal: 0,
+    };
+    groups.set(location, {
+      ...group,
+      lines: [...group.lines, line],
+      purchaseTotal: group.purchaseTotal + (held ? (line.purchasePrice ?? 0) : 0),
+      currentTotal: group.currentTotal + (held ? (line.currentValue ?? 0) : 0),
+    });
+  }
+
+  const sorted = [...groups.values()]
+    .map((group) => ({
+      ...group,
+      lines: [...group.lines].sort(
+        (a, b) => a.category.localeCompare(b.category) || a.item.name.localeCompare(b.item.name)
+      ),
+    }))
+    // Alphabetical reads like a walk round the house; the unplaced pile goes last.
+    .sort(
+      (a, b) =>
+        Number(a.location === NO_LOCATION) - Number(b.location === NO_LOCATION) ||
+        a.location.localeCompare(b.location)
+    );
+
+  return {
+    groups: sorted,
+    count: sorted.reduce((sum, g) => sum + g.lines.length, 0),
+    purchaseTotal: sorted.reduce((sum, g) => sum + g.purchaseTotal, 0),
+    currentTotal: sorted.reduce((sum, g) => sum + g.currentTotal, 0),
+  };
 }

@@ -16,6 +16,7 @@ const PAGE_TITLES: Array<[string, string]> = [
   ['/users', 'Users'],
   ['/wishlist', 'Wishlist'],
   ['/labels', 'Labels'],
+  ['/report', 'Inventory report'],
   ['/settings', 'Settings'],
   ['/privacy', 'Privacy & data'],
 ];

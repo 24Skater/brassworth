@@ -28,6 +28,7 @@ const Users = lazy(() => import('./pages/Users'));
 const Settings = lazy(() => import('./pages/Settings'));
 const Wishlist = lazy(() => import('./pages/Wishlist'));
 const Labels = lazy(() => import('./pages/Labels'));
+const Report = lazy(() => import('./pages/Report'));
 const Privacy = lazy(() => import('./pages/Privacy'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
@@ -69,6 +70,7 @@ const App = () => (
                       <Route path="/users" element={<Users />} />
                       <Route path="/wishlist" element={<Wishlist />} />
                       <Route path="/labels" element={<Labels />} />
+                      <Route path="/report" element={<Report />} />
                       <Route path="/settings" element={<Settings />} />
                       <Route path="/privacy" element={<Privacy />} />
                       {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
