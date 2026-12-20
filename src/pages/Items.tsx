@@ -20,16 +20,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Item, ItemCondition, Category, Location, PurchaseSource } from '@/types';
 import {
@@ -57,6 +47,13 @@ import { ReceiptReviewTable, ConfirmedReceiptData } from '@/components/receipts/
 import { ParsedReceipt } from '@/lib/receipt';
 import * as XLSX from 'xlsx';
 import { useToast } from '@/hooks/use-toast';
+import { toast as sonnerToast } from 'sonner';
+import {
+  scheduleDelete,
+  flushPendingDeletes,
+  isPendingDelete,
+  UNDO_WINDOW_MS,
+} from '@/lib/undoableDelete';
 import { ScannerDialog } from '@/components/scan/ScannerDialog';
 import { parseItemUrl } from '@/lib/labels/itemUrl';
 
@@ -103,8 +100,6 @@ export default function Items() {
     localStorage.setItem(VIEW_STORAGE_KEY, value);
   };
   const [showArchived, setShowArchived] = useState(false);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [itemToDelete, setItemToDelete] = useState<Item | null>(null);
   const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set());
   const [bulkEditOpen, setBulkEditOpen] = useState(false);
   const [bulkCategory, setBulkCategory] = useState<string>('');
@@ -131,7 +126,9 @@ export default function Items() {
         storage.getLocations(),
       ]);
 
-      setAllItemsData(items.filter((item) => item.organizationId === currentOrg.id));
+      setAllItemsData(
+        items.filter((item) => item.organizationId === currentOrg.id && !isPendingDelete(item.id))
+      );
       setItemEvents(
         (await storage.getItemEvents()).filter((e) => e.organizationId === currentOrg.id)
       );
@@ -222,28 +219,38 @@ export default function Items() {
     });
   };
 
-  const handleDeleteItem = (item: Item) => {
-    setItemToDelete(item);
-    setDeleteDialogOpen(true);
-  };
+  // Items leave the list at once but storage only after the Undo toast closes.
+  const deleteItems = (doomed: Item[]) => {
+    const ids = new Set(doomed.map((i) => i.id));
+    const label = doomed.length === 1 ? doomed[0]?.name : `${doomed.length} items`;
+    setAllItemsData((prev) => prev.filter((i) => !ids.has(i.id)));
+    setSelectedItems((prev) => new Set([...prev].filter((id) => !ids.has(id))));
 
-  const confirmDelete = async () => {
-    if (!itemToDelete) return;
-
-    const allItems = await storage.getItems();
-    const updatedItems = allItems.filter((i) => i.id !== itemToDelete.id);
-    await storage.setItems(updatedItems);
-    await loadData();
-
-    toast({
-      title: 'Item deleted',
-      description: `${itemToDelete.name} has been permanently deleted`,
-      variant: 'destructive',
+    const toastId = crypto.randomUUID();
+    const pendingDelete = scheduleDelete([...ids], {
+      onSettled: () => sonnerToast.dismiss(toastId),
+      onError: (error) => {
+        console.error('Failed to delete items:', error);
+        sonnerToast.error(`Couldn't delete ${label}. It's back in your list.`);
+        void loadData();
+      },
     });
-
-    setDeleteDialogOpen(false);
-    setItemToDelete(null);
+    sonnerToast(`${label} deleted`, {
+      id: toastId,
+      duration: UNDO_WINDOW_MS,
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          if (pendingDelete.undo()) void loadData();
+        },
+      },
+    });
   };
+
+  const handleDeleteItem = (item: Item) => deleteItems([item]);
+
+  // Leaving the page finishes any delete still waiting on its Undo window.
+  useEffect(() => () => void flushPendingDeletes(), []);
 
   const handleDownloadTemplate = () => {
     const templateData = [
@@ -947,29 +954,6 @@ export default function Items() {
           </div>
         </DialogContent>
       </Dialog>
-
-      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Permanently Delete Item?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Are you sure you want to permanently delete "{itemToDelete?.name}"? This action cannot
-              be undone.
-              {!itemToDelete?.isArchived &&
-                ' Consider archiving instead to preserve the item data.'}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={confirmDelete}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              Delete Permanently
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
 
       {/* Receipt Upload Dialog */}
       <ReceiptUploadDialog

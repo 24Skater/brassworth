@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderPage, seed, TEST_ORG } from '../helpers/renderPage';
 import { storage } from '@/lib/storage';
 import Items from '@/pages/Items';
+import { Toaster } from '@/components/ui/sonner';
 import type { Item } from '@/types';
 import * as XLSX from 'xlsx';
 
@@ -102,26 +103,37 @@ describe('Items actions', () => {
   });
 
   describe('deleting', () => {
-    it('asks before deleting', async () => {
+    function renderWithToasts() {
+      return renderPage(
+        <>
+          <Items />
+          <Toaster />
+        </>
+      );
+    }
+
+    it('hides the item at once but keeps it in storage while Undo is offered', async () => {
       const user = userEvent.setup();
-      renderPage(<Items />);
+      renderWithToasts();
       await screen.findByText('Cordless Drill');
 
       await user.click(screen.getByRole('button', { name: /delete cordless drill/i }));
 
-      expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
-      // Nothing is gone until it is confirmed.
+      expect(await screen.findByText('Cordless Drill deleted')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^undo$/i })).toBeInTheDocument();
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /delete cordless drill/i })).toBeNull();
       expect(await storage.getItems()).toHaveLength(2);
     });
 
-    it('deletes once confirmed', async () => {
+    it('deletes for good on leaving the page', async () => {
       const user = userEvent.setup();
-      renderPage(<Items />);
+      const { unmount } = renderWithToasts();
       await screen.findByText('Cordless Drill');
 
       await user.click(screen.getByRole('button', { name: /delete cordless drill/i }));
-      const dialog = await screen.findByRole('alertdialog');
-      await user.click(within(dialog).getByRole('button', { name: /delete/i }));
+      await screen.findByText('Cordless Drill deleted');
+      unmount();
 
       await waitFor(async () => {
         const items = await storage.getItems();
@@ -130,18 +142,18 @@ describe('Items actions', () => {
       });
     });
 
-    it('keeps everything when cancelled', async () => {
+    it('brings the item back on Undo and never deletes it', async () => {
       const user = userEvent.setup();
-      renderPage(<Items />);
+      const { unmount } = renderWithToasts();
       await screen.findByText('Cordless Drill');
 
       await user.click(screen.getByRole('button', { name: /delete cordless drill/i }));
-      const dialog = await screen.findByRole('alertdialog');
-      await user.click(within(dialog).getByRole('button', { name: /cancel/i }));
+      await user.click(await screen.findByRole('button', { name: /^undo$/i }));
 
-      await waitFor(async () => {
-        expect(await storage.getItems()).toHaveLength(2);
-      });
+      expect(await screen.findByRole('button', { name: /delete cordless drill/i })).toBeVisible();
+      unmount();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(await storage.getItems()).toHaveLength(2);
     });
   });
 
