@@ -13,6 +13,9 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: './tests/setup.ts',
+    // Server tests run real scrypt (about 0.7 s a hash); several hashes in one test
+    // passed 5 s whenever the full suite loaded the machine.
+    testTimeout: 15_000,
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
