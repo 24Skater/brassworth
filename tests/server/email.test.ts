@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { emailSettings, memberships } from '../../server/db/schema';
+import { emailSettings, memberships, users } from '../../server/db/schema';
+import { hashPassword } from '../../server/auth/password';
 import { createSecretBox } from '../../server/auth/secretBox';
 import { createMailService } from '../../server/email/mail';
 import { securityNotice, sendSecurityNotice } from '../../server/email/notices';
-import { PASSWORD, SMTP_FORM, buildMailWorld, settle } from './mailHarness';
+import { PASSWORD, SMTP_FORM, buildMailWorld, cookieFrom, settle } from './mailHarness';
 
 /** Email settings: who may change them, what leaves the server, and the notices they enable. */
 
@@ -37,13 +38,62 @@ describe('server operators', () => {
 
   it('are the ADMIN_EMAILS addresses, compared without case, and not the first account', async () => {
     const world = await buildMailWorld({ adminEmails: ['ops@example.com'] });
+    // The first account may use a listed address; here it does not.
     const first = await world.signUp('first@example.com');
-    const ops = await world.signUp('OPS@example.com');
+    await world.db.insert(users).values({
+      id: 'ops',
+      email: 'ops@example.com',
+      name: 'Ops',
+      passwordHash: await hashPassword(PASSWORD),
+    });
+    const signedIn = await world.json('/api/auth/login', 'POST', {
+      email: 'OPS@example.com',
+      password: PASSWORD,
+    });
+    const ops = { cookie: cookieFrom(signedIn) };
 
     expect((await me(world, first.cookie)).isOperator).toBe(false);
     expect((await me(world, ops.cookie)).isOperator).toBe(true);
     expect(
       (await world.app.request('/api/admin/email', { headers: { cookie: first.cookie } })).status
+    ).toBe(403);
+  });
+
+  it('cannot be claimed by signing up with an ADMIN_EMAILS address after the first account', async () => {
+    const world = await buildMailWorld({ adminEmails: ['ops@example.com'] });
+    await world.signUp('first@example.com');
+
+    const res = await world.json('/api/auth/signup', 'POST', {
+      email: 'Ops@Example.com',
+      name: 'Not the operator',
+      password: PASSWORD,
+    });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'That email address is already registered.' });
+  });
+
+  it('lets the very first account use an ADMIN_EMAILS address', async () => {
+    const world = await buildMailWorld({ adminEmails: ['ops@example.com'] });
+    const ops = await world.signUp('ops@example.com');
+    expect((await me(world, ops.cookie)).isOperator).toBe(true);
+  });
+
+  it('are nobody after the first account deletes itself, until ADMIN_EMAILS is set', async () => {
+    const world = await buildMailWorld();
+    const first = await world.signUp('first@example.com');
+    const second = await world.signUp('second@example.com');
+
+    const deleted = await world.json(
+      '/api/auth/me',
+      'DELETE',
+      { password: PASSWORD },
+      first.cookie
+    );
+    expect(deleted.status).toBe(200);
+
+    expect((await me(world, second.cookie)).isOperator).toBe(false);
+    expect(
+      (await world.app.request('/api/admin/email', { headers: { cookie: second.cookie } })).status
     ).toBe(403);
   });
 

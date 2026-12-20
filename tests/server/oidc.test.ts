@@ -119,6 +119,12 @@ describe('decideLink', () => {
     expect(outcome).toMatchObject({ reason: expect.stringContaining('not verified') });
   });
 
+  it('refuses to link by email to an account with two-step sign-in on', () => {
+    const outcome = decideLink(identity(), null, 'user-2', true);
+    expect(outcome.action).toBe('refuse');
+    expect(outcome).toMatchObject({ reason: expect.stringContaining('two-step sign-in') });
+  });
+
   it('creates an account when the address is new', () => {
     expect(decideLink(identity(), null, null)).toEqual({
       action: 'create',

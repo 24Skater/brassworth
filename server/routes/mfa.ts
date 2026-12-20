@@ -176,6 +176,9 @@ export function registerMfaRoutes(app: Hono<Env>, deps: MfaRouteDeps): void {
       challenges.burn(mfaToken);
       return rateLimited(c, wait, { userId });
     }
+    // Counted before any await, so a burst of parallel guesses cannot all pass the check above.
+    codeLimiter.hit(userId);
+    codeIpLimiter.hit(ip);
 
     const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
     // Deleted, or two-step reset by the operator, since the password step.
@@ -185,8 +188,6 @@ export function registerMfaRoutes(app: Hono<Env>, deps: MfaRouteDeps): void {
     }
 
     if (!(await verifySecondFactor(db, secretBox, user, parsed.data.code, now()))) {
-      codeLimiter.hit(userId);
-      codeIpLimiter.hit(ip);
       logAuth(c, 'mfa_login_failed', { userId });
       const blocked = codeLimiter.retryAfterMs(userId);
       if (blocked > 0) {

@@ -282,6 +282,12 @@ export async function migrate(client: Client): Promise<void> {
   await addColumnIfMissing(client, 'users', 'mfa_pending_sealed', 'TEXT');
   await addColumnIfMissing(client, 'users', 'mfa_enabled_at', 'TEXT');
   await addColumnIfMissing(client, 'users', 'mfa_last_step', 'INTEGER');
+  if (await addColumnIfMissing(client, 'users', 'is_operator', 'INTEGER NOT NULL DEFAULT 0')) {
+    // Existing servers: the operator is whoever created the first account, as before.
+    await client.execute(
+      'UPDATE users SET is_operator = 1 WHERE rowid = (SELECT rowid FROM users ORDER BY created_at, rowid LIMIT 1)'
+    );
+  }
 }
 
 /**
@@ -297,10 +303,11 @@ async function addColumnIfMissing(
   table: string,
   column: string,
   definition: string
-): Promise<void> {
+): Promise<boolean> {
   const info = await client.execute(`PRAGMA table_info(${table})`);
   const present = info.rows.some((row) => row.name === column);
-  if (present) return;
+  if (present) return false;
 
   await client.execute(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  return true;
 }

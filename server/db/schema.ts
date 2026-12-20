@@ -46,6 +46,8 @@ export const users = sqliteTable(
     mfaEnabledAt: text('mfa_enabled_at'),
     /** The last time step a code was accepted for, so a code cannot be used twice. */
     mfaLastStep: integer('mfa_last_step'),
+    /** The first account; the server operator when ADMIN_EMAILS is unset. */
+    isOperator: integer('is_operator', { mode: 'boolean' }).notNull().default(false),
     ...timestamps,
   },
   (table) => ({

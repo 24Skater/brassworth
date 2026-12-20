@@ -141,6 +141,7 @@ There is **no rate limiting** on `/api/auth/login`. See [Known gaps](#known-gaps
 
 `/api/auth/me` also returns `user.isOperator`: `true` when the caller is a server operator (their
 address is in `ADMIN_EMAILS`, or, with that unset, theirs was the first account created).
+Sign-up refuses an `ADMIN_EMAILS` address with the usual `409` once any account exists.
 
 **GET `/api/auth/config`** returns `{ "signupOpen": boolean, "passwordResetByEmail": boolean }`.
 `passwordResetByEmail` is `true` only when email is configured and `PUBLIC_URL` is set, which is

@@ -48,7 +48,7 @@ import {
 } from './auth/oidc';
 import { authorizationCodeGrant } from 'openid-client';
 import { MINUTE, RateLimiter, tooManyAttemptsMessage } from './auth/rateLimit';
-import { isOperator } from './auth/operator';
+import { isAdminEmail, isOperator, noAccountsYet } from './auth/operator';
 import { createMailService, createSmtpMailer, type CreateMailer } from './email/mail';
 import { sendSecurityNotice } from './email/notices';
 import { registerEmailRoutes } from './routes/email';
@@ -421,7 +421,10 @@ export function createApp({
       .from(users)
       .where(eq(users.email, email))
       .limit(1);
-    if (existing) {
+    const first = await noAccountsYet(db);
+    // An ADMIN_EMAILS address can only be claimed by the first account: anyone
+    // else signing up with it would become an operator. Same reply as a taken address.
+    if (existing || (!first && isAdminEmail(adminEmails, email))) {
       // Deliberately the same wording a caller cannot use to enumerate accounts
       // beyond what a signup form inevitably reveals.
       return c.json({ error: 'That email address is already registered.' }, 409);
@@ -433,6 +436,7 @@ export function createApp({
       email,
       name: parsed.data.name,
       passwordHash: await hashPassword(parsed.data.password),
+      isOperator: first,
     });
 
     const token = await startSession(userId);
@@ -731,13 +735,18 @@ export function createApp({
 
     const [byEmail] = identity.email
       ? await db
-          .select({ id: users.id })
+          .select({ id: users.id, mfaSecretSealed: users.mfaSecretSealed })
           .from(users)
           .where(eq(users.email, identity.email))
           .limit(1)
       : [];
 
-    const outcome = decideLink(identity, link?.userId ?? null, byEmail?.id ?? null);
+    const outcome = decideLink(
+      identity,
+      link?.userId ?? null,
+      byEmail?.id ?? null,
+      Boolean(byEmail?.mfaSecretSealed)
+    );
 
     if (outcome.action === 'refuse') {
       return c.json({ error: outcome.reason }, 403);
@@ -745,8 +754,13 @@ export function createApp({
 
     let userId: string;
     if (outcome.action === 'create') {
+      const first = await noAccountsYet(db);
+      if (!first && outcome.email && isAdminEmail(adminEmails, outcome.email)) {
+        return c.json({ error: 'That email address is reserved on this server.' }, 403);
+      }
       userId = randomUUID();
       await db.insert(users).values({
+        isOperator: first,
         id: userId,
         // A provider that sends no address still gets a usable local record.
         email: outcome.email ?? `${identity.subject}@${oidcSettings.provider}.local`,

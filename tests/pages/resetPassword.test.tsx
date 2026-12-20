@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import ResetPassword from '@/pages/ResetPassword';
 import { ForgotPassword } from '@/components/auth/ForgotPassword';
 
@@ -19,9 +19,15 @@ function stubFetch(handler: (url: string, init?: RequestInit) => Response) {
   return fetchMock;
 }
 
+function Address() {
+  const location = useLocation();
+  return <output data-testid="address">{location.pathname + location.search}</output>;
+}
+
 function renderReset(route: string) {
   return render(
     <MemoryRouter initialEntries={[route]}>
+      <Address />
       <Routes>
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/auth" element={<p>Sign-in page</p>} />
@@ -79,6 +85,23 @@ describe('ResetPassword', () => {
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(url).toBe('/api/auth/reset');
     expect(JSON.parse(String(init?.body))).toEqual({ token: 'the-token', password: STRONG });
+  });
+
+  it('takes the token out of the address, and still sends it', async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubFetch(() => json({ ok: true }));
+    renderReset('/reset-password?token=secret-token');
+
+    await waitFor(() =>
+      expect(screen.getByTestId('address')).toHaveTextContent(/^\/reset-password$/)
+    );
+    await user.type(screen.getByLabelText('New password'), STRONG);
+    await user.type(screen.getByLabelText('Confirm new password'), STRONG);
+    await user.click(screen.getByRole('button', { name: 'Set new password' }));
+
+    await screen.findByText('Sign-in page');
+    const [, init] = fetchMock.mock.calls[0]!;
+    expect(JSON.parse(String(init?.body))).toMatchObject({ token: 'secret-token' });
   });
 
   it("shows the server's message for a spent or expired link", async () => {

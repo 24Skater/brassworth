@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { eq } from 'drizzle-orm';
 import { createDatabase, migrate } from '../../server/db';
 import { users } from '../../server/db/schema';
 import { isOperator } from '../../server/auth/operator';
@@ -85,49 +86,69 @@ describe('describeMailError', () => {
 });
 
 describe('isOperator', () => {
-  async function withUsers(...emails: string[]) {
+  async function withUsers(...people: { email: string; isOperator?: boolean }[]) {
     const { db, client } = createDatabase(':memory:');
     await migrate(client);
-    // Same second for everyone, so only insert order can decide who was first.
-    for (const [index, email] of emails.entries()) {
+    for (const [index, person] of people.entries()) {
       await db.insert(users).values({
         id: `u${index}`,
-        email,
-        name: email,
-        createdAt: '2026-01-01 00:00:00',
+        email: person.email,
+        name: person.email,
+        isOperator: person.isOperator ?? false,
       });
     }
-    return db;
+    return { db, client };
   }
 
-  it('picks the first account inserted when creation times tie', async () => {
-    const db = await withUsers('first@example.com', 'second@example.com', 'third@example.com');
+  it('is the flagged account when ADMIN_EMAILS is empty', async () => {
+    const { db } = await withUsers(
+      { email: 'first@example.com', isOperator: true },
+      { email: 'second@example.com' }
+    );
     expect(await isOperator(db, [], { id: 'u0', email: 'first@example.com' })).toBe(true);
     expect(await isOperator(db, [], { id: 'u1', email: 'second@example.com' })).toBe(false);
   });
 
-  it('picks the oldest account, whatever the insert order', async () => {
-    const db = await withUsers('later@example.com');
-    await db.insert(users).values({
-      id: 'old',
-      email: 'old@example.com',
-      name: 'Old',
-      createdAt: '2025-01-01 00:00:00',
-    });
-    expect(await isOperator(db, [], { id: 'old', email: 'old@example.com' })).toBe(true);
-    expect(await isOperator(db, [], { id: 'u0', email: 'later@example.com' })).toBe(false);
+  it('is nobody once the flagged account is gone, rather than the next oldest', async () => {
+    const { db } = await withUsers({ email: 'next@example.com' });
+    expect(await isOperator(db, [], { id: 'u0', email: 'next@example.com' })).toBe(false);
   });
 
-  it('matches ADMIN_EMAILS without regard to case, and ignores who was first', async () => {
-    const db = await withUsers('first@example.com', 'Ops@Example.com');
+  it('matches ADMIN_EMAILS without regard to case, and ignores the flag', async () => {
+    const { db } = await withUsers(
+      { email: 'first@example.com', isOperator: true },
+      { email: 'Ops@Example.com' }
+    );
     const admins = ['OPS@example.com', 'other@example.com'];
     expect(await isOperator(db, admins, { id: 'u1', email: 'Ops@Example.com' })).toBe(true);
     expect(await isOperator(db, admins, { id: 'u0', email: 'first@example.com' })).toBe(false);
   });
 
   it('is nobody on an empty server', async () => {
-    const db = await withUsers();
+    const { db } = await withUsers();
     expect(await isOperator(db, [], { id: 'ghost', email: 'ghost@example.com' })).toBe(false);
+  });
+
+  it('flags the oldest account when an existing server gains the column', async () => {
+    const { db, client } = await withUsers();
+    await client.execute('ALTER TABLE users DROP COLUMN is_operator');
+    // Same second for two of them, so insert order has to break the tie.
+    for (const [id, createdAt] of [
+      ['tie-a', '2026-01-01 00:00:00'],
+      ['tie-b', '2026-01-01 00:00:00'],
+      ['old', '2025-01-01 00:00:00'],
+    ]) {
+      await client.execute({
+        sql: 'INSERT INTO users (id, email, name, created_at) VALUES (?, ?, ?, ?)',
+        args: [id!, `${id}@example.com`, id!, createdAt!],
+      });
+    }
+
+    await migrate(client);
+    await migrate(client);
+
+    const flagged = await db.select({ id: users.id }).from(users).where(eq(users.isOperator, true));
+    expect(flagged).toEqual([{ id: 'old' }]);
   });
 });
 

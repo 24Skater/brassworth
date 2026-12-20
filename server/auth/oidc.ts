@@ -133,7 +133,8 @@ export type LinkOutcome =
 export function decideLink(
   identity: OidcIdentity,
   existingLinkUserId: string | null,
-  userIdForEmail: string | null
+  userIdForEmail: string | null,
+  emailAccountHasMfa = false
 ): LinkOutcome {
   if (!identity.subject) {
     return { action: 'refuse', reason: 'Your identity provider did not identify you.' };
@@ -149,6 +150,14 @@ export function decideLink(
         action: 'refuse',
         reason:
           'An account already uses that email address, and your identity provider has not verified it.',
+      };
+    }
+    if (emailAccountHasMfa) {
+      // Linking would sign in with no code; link from Settings while signed in instead.
+      return {
+        action: 'refuse',
+        reason:
+          'An account already uses that email address and has two-step sign-in on. Sign in with its password and code.',
       };
     }
     return { action: 'link-to-email', userId: userIdForEmail };

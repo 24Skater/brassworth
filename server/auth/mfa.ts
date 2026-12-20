@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, lt, or } from 'drizzle-orm';
 import type { Database } from '../db';
 import { mfaBackupCodes, users } from '../db/schema';
 import type { SecretBox } from './secretBox';
@@ -68,8 +68,13 @@ export async function verifySecondFactor(
   if (/^\d{6}$/.test(code)) {
     const step = verifyTotp(secretBox.open(user.mfaSecretSealed), code, nowMs, user.mfaLastStep);
     if (step === null) return false;
-    await db.update(users).set({ mfaLastStep: step }).where(eq(users.id, user.id));
-    return true;
+    // Claim the step atomically: two requests racing with one code cannot both win.
+    const claimed = await db
+      .update(users)
+      .set({ mfaLastStep: step })
+      .where(and(eq(users.id, user.id), or(isNull(users.mfaLastStep), lt(users.mfaLastStep, step))))
+      .returning({ id: users.id });
+    return claimed.length > 0;
   }
 
   // The used_at IS NULL guard makes spending atomic: two requests racing with one code cannot both win.

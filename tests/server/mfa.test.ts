@@ -561,3 +561,41 @@ describe('migration', () => {
     }
   });
 });
+
+describe('the code step under parallel requests', () => {
+  it('counts a burst of guesses before checking any, so at most five get through', async () => {
+    const cookie = await signUp();
+    const { secret } = await enable(cookie);
+    const token = await passwordStep();
+    const right = codeFor(secret);
+    const wrong = right === '000000' ? '111111' : '000000';
+
+    const results = await Promise.all(
+      Array.from({ length: 30 }, () =>
+        Promise.resolve(codeStep(token, wrong)).then((res) => res.status)
+      )
+    );
+
+    // Only the first five reach the code check; the rest are turned away unchecked,
+    // as rate limited (429) or with the token already burned (401).
+    expect(results.filter((status) => status === 403).length).toBeLessThanOrEqual(5);
+    expect(
+      results.filter((status) => status === 429 || status === 401).length
+    ).toBeGreaterThanOrEqual(25);
+    expect(results).not.toContain(200);
+    // The token is burned, so even the right code now needs the password again.
+    expect((await codeStep(token, right)).status).not.toBe(200);
+  });
+
+  it('lets one code sign in only once, even when sent twice at the same moment', async () => {
+    const cookie = await signUp();
+    const { secret } = await enable(cookie);
+    const [first, second] = await Promise.all([passwordStep(), passwordStep()]);
+    const code = codeFor(secret);
+
+    const statuses = await Promise.all([codeStep(first, code), codeStep(second, code)]).then(
+      (responses) => responses.map((res) => res.status).sort()
+    );
+    expect(statuses).toEqual([200, 403]);
+  });
+});

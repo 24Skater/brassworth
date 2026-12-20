@@ -171,7 +171,7 @@ See [Gear catalogue](./CATALOGUE.md) for the document format.
 
 | Variable       | Required        | Default             | What it does                                                                                                                                                      |
 | -------------- | --------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ADMIN_EMAILS` | No              | unset               | Comma-separated addresses of the server operators, who may configure email. Unset means the first account ever created.                                           |
+| `ADMIN_EMAILS` | No              | unset               | Comma-separated addresses of existing accounts that may configure email. Unset means the first account ever created; nobody once that account is deleted.         |
 | `PUBLIC_URL`   | For reset links | unset               | The address people reach Brassworth at, such as `https://inventory.example.com`. Reset links are built from this alone. Unset, no reset link is sent.             |
 | `APP_SECRET`   | No              | a `secret.key` file | At least 32 characters. Derives the key that encrypts the mail password in the database. Unset, a random key is written once to `secret.key` beside the database. |
 
@@ -218,9 +218,12 @@ when someone uses "Forgot password?", and a security notice when a password is
 changed or reset. Nothing else is ever sent, and nothing is sent until an
 operator sets it up.
 
-1. **Decide who the operator is.** Set `ADMIN_EMAILS` to your address, or leave
-   it unset and the first account created is the operator. Being an admin of a
-   property does not make someone an operator.
+1. **Decide who the operator is.** Set `ADMIN_EMAILS` to the address of an
+   account that already exists, or leave it unset and the first account created
+   is the operator. Being an admin of a property does not make someone an
+   operator. A listed address cannot be signed up for once the first account
+   exists, so a stranger cannot claim it. If the first account is deleted, no one
+   is promoted in its place: set `ADMIN_EMAILS` to choose a new operator.
 2. **Set `PUBLIC_URL`** to the address people use to reach Brassworth. Reset
    links point there and nowhere else; the server never builds a link from the
    request's `Host` header, which a stranger controls. Without `PUBLIC_URL` the
