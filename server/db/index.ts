@@ -49,6 +49,13 @@ export async function migrate(client: Client): Promise<void> {
       created_at TEXT NOT NULL DEFAULT (current_timestamp)
     )`,
     `CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions (user_id)`,
+    `CREATE TABLE IF NOT EXISTS mfa_backup_codes (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      code_hash TEXT NOT NULL,
+      used_at TEXT
+    )`,
+    `CREATE INDEX IF NOT EXISTS mfa_backup_codes_user_idx ON mfa_backup_codes (user_id)`,
     `CREATE TABLE IF NOT EXISTS oidc_accounts (
       provider TEXT NOT NULL,
       subject TEXT NOT NULL,
@@ -248,6 +255,10 @@ export async function migrate(client: Client): Promise<void> {
   await addColumnIfMissing(client, 'items', 'warranty_until', 'TEXT');
   await addColumnIfMissing(client, 'organizations', 'currency', 'TEXT');
   await addColumnIfMissing(client, 'users', 'must_change_password', 'INTEGER NOT NULL DEFAULT 0');
+  await addColumnIfMissing(client, 'users', 'mfa_secret_sealed', 'TEXT');
+  await addColumnIfMissing(client, 'users', 'mfa_pending_sealed', 'TEXT');
+  await addColumnIfMissing(client, 'users', 'mfa_enabled_at', 'TEXT');
+  await addColumnIfMissing(client, 'users', 'mfa_last_step', 'INTEGER');
 }
 
 /**

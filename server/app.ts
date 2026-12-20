@@ -6,9 +6,9 @@ import { csrf } from 'hono/csrf';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import { z } from 'zod';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { Database } from './db';
-import type { SecretBox } from './auth/secretBox';
+import { createSecretBox, type SecretBox } from './auth/secretBox';
 import { memberships, oidcAccounts, organizations, sessions, userRoles, users } from './db/schema';
 import { hashPassword, ServerBusyError, verifyPassword } from './auth/password';
 import {
@@ -40,6 +40,8 @@ import {
 } from './auth/oidc';
 import { authorizationCodeGrant } from 'openid-client';
 import { MINUTE, RateLimiter, tooManyAttemptsMessage } from './auth/rateLimit';
+import { MfaChallenges } from './auth/mfa';
+import { registerMfaRoutes } from './routes/mfa';
 
 const MB = 1024 * 1024;
 const DEFAULT_BODY_LIMIT = 1 * MB;
@@ -66,6 +68,8 @@ export interface AppOptions {
   adminEmails?: readonly string[];
   /** The address people reach the app at (PUBLIC_URL), for links in emails. */
   publicUrl?: string | null;
+  /** The clock for authenticator codes and their sign-in step. Injectable for tests. */
+  now?: () => number;
 }
 
 interface Viewer {
@@ -73,6 +77,9 @@ interface Viewer {
   email: string;
   name: string;
   mustChangePassword: boolean;
+  /** False for accounts that only sign in through an identity provider. */
+  hasPassword: boolean;
+  mfaEnabled: boolean;
 }
 
 /**
@@ -86,10 +93,11 @@ const ALLOWED_BEFORE_PASSWORD_CHANGE = new Set([
   'POST /api/auth/password',
   'POST /api/auth/logout',
   'POST /api/auth/login',
+  'POST /api/auth/login/mfa',
   'POST /api/auth/signup',
 ]);
 
-type Env = { Variables: { viewer: Viewer | null } };
+export type Env = { Variables: { viewer: Viewer | null } };
 
 const credentials = z.object({
   email: z.string().trim().min(3).max(320).email(),
@@ -130,6 +138,8 @@ export function createApp({
   postLoginRedirect = '/dashboard',
   allowSignup = true,
   trustProxy = false,
+  secretBox = createSecretBox(randomBytes(32)),
+  now = Date.now,
 }: AppOptions) {
   const app = new Hono<Env>();
   const oidcSettings = oidc === undefined ? readOidcSettings() : oidc;
@@ -139,6 +149,7 @@ export function createApp({
   const loginIpLimiter = new RateLimiter(20, 15 * MINUTE);
   const signupLimiter = new RateLimiter(10, 60 * MINUTE);
   const passwordLimiter = new RateLimiter(5, 15 * MINUTE);
+  const mfaChallenges = new MfaChallenges(now);
   const logEvents = process.env.NODE_ENV !== 'test';
 
   const clientIp = (c: Context): string => {
@@ -262,6 +273,8 @@ export function createApp({
         email: users.email,
         name: users.name,
         mustChangePassword: users.mustChangePassword,
+        passwordHash: users.passwordHash,
+        mfaSecretSealed: users.mfaSecretSealed,
       })
       .from(sessions)
       .innerJoin(users, eq(users.id, sessions.userId))
@@ -281,6 +294,8 @@ export function createApp({
       email: row.email,
       name: row.name,
       mustChangePassword: row.mustChangePassword,
+      hasPassword: row.passwordHash !== null,
+      mfaEnabled: row.mfaSecretSealed !== null,
     });
     return next();
   });
@@ -396,10 +411,8 @@ export function createApp({
     const token = await startSession(userId);
     c.header('Set-Cookie', buildSessionCookie(token, cookieOptions()));
     logAuth(c, 'signup', { userId, email });
-    return c.json(
-      { user: { id: userId, email, name: parsed.data.name, mustChangePassword: false } },
-      201
-    );
+    const user = { id: userId, email, name: parsed.data.name, mustChangePassword: false };
+    return c.json({ user: { ...user, hasPassword: true, mfaEnabled: false } }, 201);
   });
 
   app.post('/api/auth/login', async (c) => {
@@ -430,17 +443,24 @@ export function createApp({
     }
 
     loginLimiter.clear(limitKey);
-    const token = await startSession(user.id);
-    c.header('Set-Cookie', buildSessionCookie(token, cookieOptions()));
-    logAuth(c, 'login', { userId: user.id, email: user.email });
-    return c.json({
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        mustChangePassword: user.mustChangePassword,
-      },
-    });
+    if (user.mfaSecretSealed) {
+      // The password was right but is not enough: no session until the code step.
+      logAuth(c, 'login_mfa_required', { userId: user.id, email: user.email });
+      return c.json({ mfaRequired: true, mfaToken: mfaChallenges.issue(user.id) });
+    }
+    return completeSignIn(c, user);
+  });
+
+  registerMfaRoutes(app, {
+    db,
+    secretBox,
+    now,
+    challenges: mfaChallenges,
+    passwordLimiter,
+    clientIp,
+    rateLimited,
+    logAuth,
+    completeSignIn,
   });
 
   app.post('/api/auth/logout', async (c) => {
@@ -962,6 +982,22 @@ export function createApp({
 
     return c.json({ ok: true, count: parsed.data.length });
   });
+
+  async function completeSignIn(c: Context, user: typeof users.$inferSelect) {
+    const token = await startSession(user.id);
+    c.header('Set-Cookie', buildSessionCookie(token, cookieOptions()));
+    logAuth(c, 'login', { userId: user.id, email: user.email });
+    return c.json({
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        mustChangePassword: user.mustChangePassword,
+        hasPassword: user.passwordHash !== null,
+        mfaEnabled: user.mfaSecretSealed !== null,
+      },
+    });
+  }
 
   function cookieOptions() {
     return { secure: secureCookies, maxAgeSeconds: SESSION_TTL_HOURS * 60 * 60 };
