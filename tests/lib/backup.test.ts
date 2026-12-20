@@ -152,6 +152,71 @@ describe('backup', () => {
       expect(items[0]?.id).toBe('keep-me');
     });
 
+    it('drops link fields that are not http(s) and keeps the rest of each row', async () => {
+      const json = JSON.stringify({
+        format: BACKUP_FORMAT,
+        version: BACKUP_VERSION,
+        exportedAt: new Date().toISOString(),
+        data: {
+          organizations: [org('org1')],
+          gearProfiles: [
+            {
+              id: 'gp1',
+              brand: 'Acme',
+              manualUrl: 'javascript:alert(document.cookie)',
+              partsUrl: 'https://example.com/parts',
+              productUrl: 'data:text/html,<script>alert(1)</script>',
+            },
+          ],
+          wishlistEntries: [
+            { id: 'w1', name: 'Bad', url: 'javascript:alert(1)' },
+            { id: 'w2', name: 'Good', url: 'http://shop.example.com/saw' },
+            { id: 'w3', name: 'None' },
+          ],
+          priceObservations: [
+            { id: 'p1', url: 'vbscript:msgbox(1)', price: 10 },
+            { id: 'p2', url: 'https://shop.example.com/p', price: 12 },
+          ],
+        },
+      });
+
+      await restoreBackup(json);
+
+      const [profile] = await storage.getGearProfiles();
+      expect(profile).toMatchObject({
+        id: 'gp1',
+        brand: 'Acme',
+        partsUrl: 'https://example.com/parts',
+      });
+      expect(profile).not.toHaveProperty('manualUrl');
+      expect(profile).not.toHaveProperty('productUrl');
+
+      const wishes = await storage.getWishlistEntries();
+      expect(wishes.find((w) => w.id === 'w1')).toMatchObject({ name: 'Bad' });
+      expect(wishes.find((w) => w.id === 'w1')).not.toHaveProperty('url');
+      expect(wishes.find((w) => w.id === 'w2')?.url).toBe('http://shop.example.com/saw');
+      expect(wishes.find((w) => w.id === 'w3')).not.toHaveProperty('url');
+
+      const prices = await storage.getPriceObservations();
+      expect(prices.find((p) => p.id === 'p1')).not.toHaveProperty('url');
+      expect(prices.find((p) => p.id === 'p1')?.price).toBe(10);
+      expect(prices.find((p) => p.id === 'p2')?.url).toBe('https://shop.example.com/p');
+    });
+
+    it('still restores a valid backup it created itself, links intact', async () => {
+      await storage.setOrganizations([org('org1')]);
+      await storage.setWishlistEntries([
+        { id: 'w1', name: 'Saw', url: 'https://shop.example.com/saw' } as never,
+      ]);
+      const json = await createBackup();
+
+      expect(parseBackup(json).data.wishlistEntries).toEqual([
+        { id: 'w1', name: 'Saw', url: 'https://shop.example.com/saw' },
+      ]);
+      await restoreBackup(json);
+      expect((await storage.getWishlistEntries())[0]?.url).toBe('https://shop.example.com/saw');
+    });
+
     it('reports what it restored', async () => {
       const json = JSON.stringify({
         format: BACKUP_FORMAT,

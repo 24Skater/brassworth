@@ -4,6 +4,15 @@ import { createApp, type AppOptions } from '../../server/app';
 import { createDatabase, migrate, type Database } from '../../server/db';
 import { memberships, organizations, sessions } from '../../server/db/schema';
 import { RateLimiter } from '../../server/auth/rateLimit';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import {
+  TESSERACT_CORE_VERSION,
+  TESSERACT_VERSION,
+  TESSERACT_WORKER_OPTIONS,
+  ZXING_WASM_BASE,
+  ZXING_WASM_VERSION,
+} from '../../src/lib/ocrAssets';
 
 /** Rate limits, headers, body limits, CSRF, closed sign-up and account deletion. */
 
@@ -123,6 +132,65 @@ describe('security headers', () => {
     expect(res.headers.get('x-frame-options')).toBe('DENY');
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     expect(res.headers.get('strict-transport-security')).toBeNull();
+  });
+
+  /** One CSP directive's sources, e.g. sources(csp, 'img-src'). */
+  function sources(csp: string, directive: string): string[] {
+    const found = csp
+      .split(';')
+      .map((part) => part.trim().split(/\s+/))
+      .find(([name]) => name === directive);
+    return found ? found.slice(1) : [];
+  }
+
+  async function cspHeader(): Promise<string> {
+    return (await app.request('/api/health')).headers.get('content-security-policy') ?? '';
+  }
+
+  it('allows only the exact CDN package paths OCR and QR scanning load', async () => {
+    const csp = await cspHeader();
+
+    expect(sources(csp, 'script-src')).toEqual([
+      "'self'",
+      "'wasm-unsafe-eval'",
+      TESSERACT_WORKER_OPTIONS.workerPath,
+      TESSERACT_WORKER_OPTIONS.corePath,
+    ]);
+    expect(sources(csp, 'worker-src')).toEqual([
+      "'self'",
+      'blob:',
+      TESSERACT_WORKER_OPTIONS.workerPath,
+    ]);
+    expect(sources(csp, 'connect-src')).toEqual([
+      "'self'",
+      `${TESSERACT_WORKER_OPTIONS.langPath}/`,
+      `${ZXING_WASM_BASE}reader/`,
+    ]);
+  });
+
+  it('never allows the whole CDN host or any https: source', async () => {
+    const csp = await cspHeader();
+    for (const directive of csp.split(';')) {
+      const [, ...values] = directive.trim().split(/\s+/);
+      expect(values).not.toContain('https://cdn.jsdelivr.net');
+      expect(values).not.toContain('https://cdn.jsdelivr.net/');
+      expect(values).not.toContain('https:');
+    }
+  });
+
+  it('limits images to the app, data: and blob:', async () => {
+    expect(sources(await cspHeader(), 'img-src')).toEqual(["'self'", 'data:', 'blob:']);
+  });
+
+  it('pins the CDN paths to the installed package versions', () => {
+    const installed = (name: string): string =>
+      JSON.parse(readFileSync(resolve('node_modules', name, 'package.json'), 'utf8')).version;
+
+    // A dependency bump without updating ocrAssets.ts and the CSP fails here,
+    // not in a user's browser.
+    expect(installed('tesseract.js')).toBe(TESSERACT_VERSION);
+    expect(installed('tesseract.js-core')).toBe(TESSERACT_CORE_VERSION);
+    expect(installed('zxing-wasm')).toBe(ZXING_WASM_VERSION);
   });
 
   it('sends HSTS when cookies are secure', async () => {

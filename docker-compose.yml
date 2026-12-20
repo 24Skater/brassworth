@@ -12,8 +12,18 @@ services:
     image: brassworth:latest
     container_name: brassworth
     restart: unless-stopped
+    # Least privilege: the app runs as the unprivileged node user on port 3000,
+    # so it needs no Linux capabilities at all.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: ${MEM_LIMIT:-512m}
+    pids_limit: 200
     ports:
-      - '${PORT:-3000}:3000'
+      # Loopback only by default. Set BIND_ADDRESS=0.0.0.0 to reach it from
+      # other machines on your LAN (see docs/SELF_HOSTING.md).
+      - '${BIND_ADDRESS:-127.0.0.1}:${PORT:-3000}:3000'
     environment:
       NODE_ENV: production
       DATABASE_URL: file:/app/data/brassworth.db

@@ -161,6 +161,37 @@ describe('GearProfilePanel', () => {
     expect(link).toHaveAttribute('target', '_blank');
   });
 
+  it.each([
+    ['javascript:', 'javascript:alert(document.cookie)'],
+    ['data:', 'data:text/html,<script>alert(1)</script>'],
+    ['vbscript:', 'vbscript:msgbox(1)'],
+    ['not a URL', 'just some text'],
+  ])('renders no link for a stored %s URL', (_label, url) => {
+    render(<GearProfilePanel profile={profile({ manualUrl: url, partsUrl: url })} />);
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('keeps the safe links when another one is hostile', () => {
+    render(
+      <GearProfilePanel
+        profile={profile({
+          manualUrl: 'javascript:alert(1)',
+          partsUrl: 'https://example.com/parts',
+          productUrl: 'http://example.com/product',
+        })}
+      />
+    );
+    expect(screen.queryByRole('link', { name: /Manual/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Parts/i })).toHaveAttribute(
+      'href',
+      'https://example.com/parts'
+    );
+    expect(screen.getByRole('link', { name: /Product page/i })).toHaveAttribute(
+      'href',
+      'http://example.com/product'
+    );
+  });
+
   it('renders no link section when the profile carries no links', () => {
     render(<GearProfilePanel profile={profile()} />);
     expect(screen.queryByRole('link')).not.toBeInTheDocument();

@@ -178,11 +178,27 @@ export function createApp({
         defaultSrc: ["'self'"],
         // OCR (tesseract.js) loads its worker and core from jsdelivr via
         // importScripts in a blob: worker, and needs WebAssembly. No 'unsafe-eval'.
-        scriptSrc: ["'self'", "'wasm-unsafe-eval'", 'https://cdn.jsdelivr.net'],
-        workerSrc: ["'self'", 'blob:', 'https://cdn.jsdelivr.net'],
-        connectSrc: ["'self'", 'https://cdn.jsdelivr.net'],
+        // Exact package paths only, mirroring src/lib/ocrAssets.ts, so the rest
+        // of the CDN (anyone's npm package) cannot run script here.
+        scriptSrc: [
+          "'self'",
+          "'wasm-unsafe-eval'",
+          'https://cdn.jsdelivr.net/npm/tesseract.js@v6.0.1/dist/worker.min.js',
+          'https://cdn.jsdelivr.net/npm/tesseract.js-core@v6.0.0/',
+        ],
+        workerSrc: [
+          "'self'",
+          'blob:',
+          'https://cdn.jsdelivr.net/npm/tesseract.js@v6.0.1/dist/worker.min.js',
+        ],
+        connectSrc: [
+          "'self'",
+          'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng/4.0.0_best_int/',
+          'https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.3/dist/reader/',
+        ],
         styleSrc: ["'self'", "'unsafe-inline'"],
-        imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+        // Photos are data: URLs and exports blob:; nothing needs remote images.
+        imgSrc: ["'self'", 'data:', 'blob:'],
         fontSrc: ["'self'", 'data:'],
         objectSrc: ["'none'"],
         frameAncestors: ["'none'"],

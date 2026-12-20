@@ -11,6 +11,8 @@
  * or not the browser will ever need it.
  */
 
+import { ZXING_WASM_BASE } from '@/lib/ocrAssets';
+
 export interface DetectedCode {
   rawValue: string;
 }
@@ -55,6 +57,12 @@ export async function resolveDetector(): Promise<Detector> {
     return new Native({ formats: FORMATS });
   }
 
-  const { BarcodeDetector } = await import('barcode-detector/ponyfill');
+  const { BarcodeDetector, setZXingModuleOverrides } = await import('barcode-detector/ponyfill');
+  setZXingModuleOverrides({ locateFile: zxingLocateFile });
   return new BarcodeDetector({ formats: [...FORMATS] }) as unknown as Detector;
+}
+
+/** The ponyfill's WebAssembly comes from the one CDN path the CSP allows. */
+export function zxingLocateFile(path: string, prefix: string): string {
+  return path.endsWith('.wasm') ? `${ZXING_WASM_BASE}reader/${path}` : prefix + path;
 }

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { storage } from '@/lib/storage';
+import { safeHttpUrl } from '@/lib/safeUrl';
 
 /**
  * Whole-database backup and restore.
@@ -158,7 +159,32 @@ export function parseBackup(json: string): Backup {
     );
   }
 
-  return parsed.data;
+  const d = parsed.data.data;
+  return {
+    ...parsed.data,
+    data: {
+      ...d,
+      gearProfiles: withSafeUrls(d.gearProfiles, ['manualUrl', 'partsUrl', 'productUrl']),
+      wishlistEntries: withSafeUrls(d.wishlistEntries, ['url']),
+      priceObservations: withSafeUrls(d.priceObservations, ['url']),
+    },
+  };
+}
+
+type Row = z.infer<typeof row>;
+
+/** A backup is a file anyone can hand you: link fields that are not http(s) are dropped. */
+function withSafeUrls(rows: Row[], fields: readonly string[]): Row[] {
+  return rows.map((r) => {
+    const copy: Row = { ...r };
+    for (const field of fields) {
+      if (!(field in copy)) continue;
+      const safe = safeHttpUrl(copy[field]);
+      if (safe) copy[field] = safe;
+      else delete copy[field];
+    }
+    return copy;
+  });
 }
 
 /** Counts for a confirmation prompt, so a restore is never a blind action. */

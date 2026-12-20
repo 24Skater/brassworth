@@ -1,4 +1,5 @@
 import { createWorker } from 'tesseract.js';
+import { TESSERACT_OEM, TESSERACT_WORKER_OPTIONS } from '@/lib/ocrAssets';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { ReceiptParserProvider, ParsedReceipt } from '../types';
@@ -11,7 +12,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 export class ClientSideReceiptParser implements ReceiptParserProvider {
   async parseImage(file: File): Promise<ParsedReceipt> {
     // Use Tesseract.js for OCR
-    const worker = await createWorker('eng');
+    const worker = await createWorker('eng', TESSERACT_OEM, TESSERACT_WORKER_OPTIONS);
 
     try {
       const {

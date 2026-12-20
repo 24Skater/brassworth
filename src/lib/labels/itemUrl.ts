@@ -7,9 +7,17 @@
  * somewhere, and following it without checking the origin is an open redirect.
  */
 
+/**
+ * The in-app path of an item's page. The id is encoded so a stored id like
+ * "../../auth" stays one path segment instead of walking out of /items/.
+ */
+export function itemPath(itemId: string, suffix = ''): string {
+  return `/items/${encodeURIComponent(itemId)}${suffix}`;
+}
+
 /** The absolute address of an item's page. */
 export function itemUrl(itemId: string, origin: string): string {
-  return `${origin.replace(/\/$/, '')}/items/${encodeURIComponent(itemId)}`;
+  return `${origin.replace(/\/$/, '')}${itemPath(itemId)}`;
 }
 
 /**
