@@ -48,6 +48,18 @@ services:
       OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-}
       OIDC_LABEL: ${OIDC_LABEL:-}
       OIDC_PROVIDER: ${OIDC_PROVIDER:-}
+
+      # --- Optional: email (password reset links and security notices) ---
+      # Configure the mail server in Settings > Account once signed in as an
+      # operator. See docs/SELF_HOSTING.md#email.
+      # Who may configure email. Comma-separated; empty means the first account.
+      # ADMIN_EMAILS: you@example.com
+      # The address people reach Brassworth at. Reset links are built only from
+      # this; without it, no reset link is ever sent.
+      # PUBLIC_URL: https://inventory.example.com
+      # Keeps the key that encrypts the mail password out of the data volume.
+      # At least 32 characters. Unset, a secret.key file beside the database is used.
+      # APP_SECRET: ${APP_SECRET:-}
     volumes:
       # Your data. Without this it dies with the container.
       - brassworth-data:/app/data

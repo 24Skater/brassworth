@@ -105,6 +105,9 @@ module, and easy self-hosting is the point.
 | POST   | `/api/auth/login`  | none          | Start a session                       |
 | POST   | `/api/auth/logout` | none required | End the session named by the cookie   |
 | GET    | `/api/auth/me`     | session       | Who the caller is                     |
+| GET    | `/api/auth/config` | none          | What the sign-in page should offer    |
+| POST   | `/api/auth/forgot` | none          | Email a password reset link           |
+| POST   | `/api/auth/reset`  | none          | Set a new password from a reset link  |
 
 **POST `/api/auth/signup`** takes `{ email, name, password }`. Returns `201` with
 `{ "user": { "id", "email", "name" } }` and a `Set-Cookie`. Returns `400` if the body fails
@@ -127,6 +130,63 @@ with `{ "error": "Not signed in." }`. A forged or unknown cookie value is simply
 and yields the same `401`.
 
 There is **no rate limiting** on `/api/auth/login`. See [Known gaps](#known-gaps).
+
+`/api/auth/me` also returns `user.isOperator`: `true` when the caller is a server operator (their
+address is in `ADMIN_EMAILS`, or, with that unset, theirs was the first account created).
+
+**GET `/api/auth/config`** returns `{ "signupOpen": boolean, "passwordResetByEmail": boolean }`.
+`passwordResetByEmail` is `true` only when email is configured and `PUBLIC_URL` is set, which is
+when a reset link can actually be sent.
+
+**POST `/api/auth/forgot`** takes `{ email }`. It always answers `200` with
+`{ "ok": true, "message": "If an account uses that address, we've sent a link to reset its
+password." }`: the same for an unknown address, an account that signs in through an identity
+provider, and a server without email or `PUBLIC_URL`. A link is sent only when none of those
+apply, and the send happens after the response so its timing reveals nothing. `400` for a body
+that is not an email address. Rate limited to 10 requests per IP per 15 minutes and 3 per
+address per hour (`429` with `Retry-After`).
+
+The link is `${PUBLIC_URL}/reset-password?token=...`, built from `PUBLIC_URL` only, never from
+`Host` or `Origin`. The token is 32 random bytes; only its SHA-256 is stored, it expires after 30
+minutes, and issuing a new one cancels any earlier unused one.
+
+**POST `/api/auth/reset`** takes `{ token, password }` with the sign-up password rules. On
+success: `200 { "ok": true }`, the password is replaced, a temporary-password flag is cleared,
+every session of that account is deleted, all its outstanding links are spent, and a
+"password changed" notice is emailed. It does **not** sign the caller in; they sign in normally
+afterwards. Any bad, used or expired token gets `400 { "error": "That reset link is invalid or
+has expired." }`; a too-short password with a token gets `400` asking for 12 characters, and the
+link stays usable. Failed attempts are rate limited per IP.
+
+**POST `/api/auth/password`** (change while signed in) also emails a "password changed" notice
+when email is configured. Notices never fail the request they follow.
+
+### Email settings
+
+Server operators only. Anyone else signed in gets `403`; signed out, `401`.
+
+| Method | Path                    | Purpose                                     |
+| ------ | ----------------------- | ------------------------------------------- |
+| GET    | `/api/admin/email`      | The saved mail server, without its password |
+| PUT    | `/api/admin/email`      | Save the mail server                        |
+| POST   | `/api/admin/email/test` | Send a test message to the caller           |
+
+**GET** returns `{ "settings": null }` before anything is saved, otherwise
+`{ "settings": { "provider", "host", "port", "secure", "username", "fromAddress", "fromName",
+"updatedAt", "hasPassword" } }`. The SMTP password is never returned by any route.
+
+**PUT** takes `{ provider, host, port, secure, username, password, fromAddress, fromName,
+currentPassword }`. `host` must be a hostname or IPv4 address, `port` 1-65535, `fromAddress` an
+email address; `username` and `fromName` may not contain line breaks. An empty `password` keeps
+the saved one. `currentPassword` is the caller's own sign-in password; wrong or missing gives
+`403`, and repeated failures `429`. The SMTP password is stored encrypted with the server's
+secret key.
+
+**POST `/api/admin/email/test`** takes `{ currentPassword }` and sends a test message to the
+caller's address using the saved settings: `200 { "ok": true, "sentTo" }`, `400` if nothing is
+saved yet, and `502` with a fixed message, `Could not connect to the mail server. Check the
+host, port and security settings.`, for any delivery failure. The underlying error is logged on
+the server only, so the form cannot be used to probe what is reachable from it.
 
 ---
 
@@ -397,10 +457,8 @@ therefore not usable in server mode today.** Writing a row into the `user-roles`
 not help: `requireOrgAccess` reads `memberships.role`, and `user_roles` is a mirror with no
 authority. See [DATA_MODEL.md](./DATA_MODEL.md#design-decisions).
 
-**There is no password reset.** No route sends mail, issues a reset token or changes a
-password. An account whose password is lost is lost, unless an operator edits `users` directly
-with a hash generated by `hashPassword`. There is also no route to change a password while
-signed in.
+**Password reset needs email.** Without a configured mail server and `PUBLIC_URL`, nobody can
+reset their own password; the operator runs `npm run reset-password` on the server instead.
 
 **There is no rate limiting anywhere**, including on login. The constant-time comparison in
 `verifyPassword` and the placeholder hash on unknown accounts defend against timing analysis,

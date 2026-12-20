@@ -6,9 +6,9 @@ import { csrf } from 'hono/csrf';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import { z } from 'zod';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { Database } from './db';
-import type { SecretBox } from './auth/secretBox';
+import { createSecretBox, type SecretBox } from './auth/secretBox';
 import { memberships, oidcAccounts, organizations, sessions, userRoles, users } from './db/schema';
 import { hashPassword, ServerBusyError, verifyPassword } from './auth/password';
 import {
@@ -40,6 +40,11 @@ import {
 } from './auth/oidc';
 import { authorizationCodeGrant } from 'openid-client';
 import { MINUTE, RateLimiter, tooManyAttemptsMessage } from './auth/rateLimit';
+import { isOperator } from './auth/operator';
+import { createMailService, createSmtpMailer, type CreateMailer } from './email/mail';
+import { sendSecurityNotice } from './email/notices';
+import { registerEmailRoutes } from './routes/email';
+import { registerPasswordResetRoutes } from './routes/passwordReset';
 
 const MB = 1024 * 1024;
 const DEFAULT_BODY_LIMIT = 1 * MB;
@@ -66,9 +71,11 @@ export interface AppOptions {
   adminEmails?: readonly string[];
   /** The address people reach the app at (PUBLIC_URL), for links in emails. */
   publicUrl?: string | null;
+  /** Builds the SMTP transport. Tests pass a fake that records messages. */
+  createMailer?: CreateMailer;
 }
 
-interface Viewer {
+export interface Viewer {
   id: string;
   email: string;
   name: string;
@@ -87,9 +94,12 @@ const ALLOWED_BEFORE_PASSWORD_CHANGE = new Set([
   'POST /api/auth/logout',
   'POST /api/auth/login',
   'POST /api/auth/signup',
+  'POST /api/auth/forgot',
+  'POST /api/auth/reset',
 ]);
 
-type Env = { Variables: { viewer: Viewer | null } };
+export type AppEnv = { Variables: { viewer: Viewer | null } };
+type Env = AppEnv;
 
 const credentials = z.object({
   email: z.string().trim().min(3).max(320).email(),
@@ -130,6 +140,10 @@ export function createApp({
   postLoginRedirect = '/dashboard',
   allowSignup = true,
   trustProxy = false,
+  secretBox = createSecretBox(randomBytes(32)),
+  adminEmails = [],
+  publicUrl = null,
+  createMailer = createSmtpMailer,
 }: AppOptions) {
   const app = new Hono<Env>();
   const oidcSettings = oidc === undefined ? readOidcSettings() : oidc;
@@ -140,6 +154,7 @@ export function createApp({
   const signupLimiter = new RateLimiter(10, 60 * MINUTE);
   const passwordLimiter = new RateLimiter(5, 15 * MINUTE);
   const logEvents = process.env.NODE_ENV !== 'test';
+  const mail = createMailService(db, secretBox, createMailer);
 
   const clientIp = (c: Context): string => {
     if (trustProxy) {
@@ -350,7 +365,12 @@ export function createApp({
     return !anyone;
   };
 
-  app.get('/api/auth/config', async (c) => c.json({ signupOpen: await signupOpen() }));
+  app.get('/api/auth/config', async (c) =>
+    c.json({
+      signupOpen: await signupOpen(),
+      passwordResetByEmail: Boolean(publicUrl) && (await mail.configured()),
+    })
+  );
 
   app.post('/api/auth/signup', async (c) => {
     const ip = clientIp(c);
@@ -453,10 +473,10 @@ export function createApp({
     return c.json({ ok: true });
   });
 
-  app.get('/api/auth/me', (c) => {
+  app.get('/api/auth/me', async (c) => {
     const viewer = c.get('viewer');
     if (!viewer) return c.json({ error: 'Not signed in.' }, 401);
-    return c.json({ user: viewer });
+    return c.json({ user: { ...viewer, isOperator: await isOperator(db, adminEmails, viewer) } });
   });
 
   app.patch('/api/auth/me', async (c) => {
@@ -515,6 +535,7 @@ export function createApp({
       .where(and(eq(sessions.userId, viewer.id), ne(sessions.tokenHash, hashSessionToken(token))));
 
     logAuth(c, 'password_changed', { userId: viewer.id });
+    void sendSecurityNotice(mail, 'password-changed', viewer, publicUrl);
     return c.json({ ok: true });
   });
 
@@ -604,6 +625,20 @@ export function createApp({
     c.header('Set-Cookie', buildClearedSessionCookie(secureCookies));
     return c.json({ ok: true });
   });
+
+  const authRouteDeps = {
+    db,
+    secretBox,
+    mail,
+    adminEmails,
+    publicUrl,
+    passwordLimiter,
+    clientIp,
+    rateLimited,
+    logAuth,
+  };
+  registerPasswordResetRoutes(app, authRouteDeps);
+  registerEmailRoutes(app, authRouteDeps);
 
   // --- Sign-in through an identity provider ---
   //

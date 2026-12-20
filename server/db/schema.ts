@@ -417,6 +417,43 @@ export const gearProfiles = sqliteTable(
   })
 );
 
+/** The one outbound mail server, set by a server operator. Always row id 1. */
+export const emailSettings = sqliteTable('email_settings', {
+  id: integer('id').primaryKey(),
+  provider: text('provider').notNull(),
+  host: text('host').notNull(),
+  port: integer('port').notNull(),
+  secure: integer('secure', { mode: 'boolean' }).notNull(),
+  username: text('username').notNull().default(''),
+  /** Sealed with the server's secret box; never sent to a client. */
+  passwordSealed: text('password_sealed'),
+  fromAddress: text('from_address').notNull(),
+  fromName: text('from_name').notNull().default(''),
+  updatedAt: text('updated_at').notNull(),
+  updatedBy: text('updated_by'),
+});
+
+export const passwordResetTokens = sqliteTable(
+  'password_reset_tokens',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** SHA-256 of the token. The token itself only ever exists in the email. */
+    tokenHash: text('token_hash').notNull(),
+    expiresAt: text('expires_at').notNull(),
+    usedAt: text('used_at'),
+    createdAt: text('created_at')
+      .notNull()
+      .default(sql`(current_timestamp)`),
+  },
+  (table) => ({
+    tokenUnique: uniqueIndex('password_reset_tokens_hash_unique').on(table.tokenHash),
+    byUser: index('password_reset_tokens_user_idx').on(table.userId),
+  })
+);
+
 export const schema = {
   users,
   sessions,
@@ -436,4 +473,6 @@ export const schema = {
   savingsContributions,
   priceObservations,
   gearProfiles,
+  emailSettings,
+  passwordResetTokens,
 };

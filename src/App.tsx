@@ -30,6 +30,7 @@ const Wishlist = lazy(() => import('./pages/Wishlist'));
 const Labels = lazy(() => import('./pages/Labels'));
 const Report = lazy(() => import('./pages/Report'));
 const Privacy = lazy(() => import('./pages/Privacy'));
+const ResetPassword = lazy(() => import('./pages/ResetPassword'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
 // Loading component
@@ -73,6 +74,7 @@ const App = () => (
                       <Route path="/report" element={<Report />} />
                       <Route path="/settings" element={<Settings />} />
                       <Route path="/privacy" element={<Privacy />} />
+                      <Route path="/reset-password" element={<ResetPassword />} />
                       {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
                       <Route path="*" element={<NotFound />} />
                     </Routes>

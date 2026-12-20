@@ -20,15 +20,15 @@ This page owns the environment variables. Backup and restore live in
 | Optional single sign-on           | OIDC with PKCE, off unless you configure it.                                                                                   |
 | Optional vendor catalogue         | A server-held API key for a gear catalogue feed, off unless you configure it.                                                  |
 
-| You do not get     | Why it matters                                                                                                                           |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| HTTPS              | The container speaks plain HTTP on 3000. Terminate TLS in your own proxy. See [Putting it behind HTTPS](#putting-it-behind-https).       |
-| A published image  | Nothing is pushed to a registry. You clone the repository and build locally.                                                             |
-| Invitations        | There is no route to add a second person to a property yet. Treat server mode as single-user with a real boundary.                       |
-| Self-service reset | There is no email, so no "forgot password" link. You reset passwords from the server; see [Resetting a password](#resetting-a-password). |
-| File storage       | Photos and documents are embedded in records as `data:` URLs, not written to disk as files. A few photos make records large.             |
-| Automatic backups  | Nothing is backed up for you. See [Backup and restore](./BACKUP.md).                                                                     |
-| Price watching     | `PRICE_WATCH_ENABLED` is read by the checker but no route calls it. It does nothing today.                                               |
+| You do not get     | Why it matters                                                                                                                                             |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| HTTPS              | The container speaks plain HTTP on 3000. Terminate TLS in your own proxy. See [Putting it behind HTTPS](#putting-it-behind-https).                         |
+| A published image  | Nothing is pushed to a registry. You clone the repository and build locally.                                                                               |
+| Invitations        | There is no route to add a second person to a property yet. Treat server mode as single-user with a real boundary.                                         |
+| Self-service reset | Off until you set up [email](#email) and `PUBLIC_URL`. Without them there is no "forgot password" link; see [Resetting a password](#resetting-a-password). |
+| File storage       | Photos and documents are embedded in records as `data:` URLs, not written to disk as files. A few photos make records large.                               |
+| Automatic backups  | Nothing is backed up for you. See [Backup and restore](./BACKUP.md).                                                                                       |
+| Price watching     | `PRICE_WATCH_ENABLED` is read by the checker but no route calls it. It does nothing today.                                                                 |
 
 ---
 
@@ -167,6 +167,17 @@ is disabled entirely and the OIDC routes answer 404 rather than half-working.
 
 See [Gear catalogue](./CATALOGUE.md) for the document format.
 
+### Email and secrets
+
+| Variable       | Required        | Default             | What it does                                                                                                                                                      |
+| -------------- | --------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ADMIN_EMAILS` | No              | unset               | Comma-separated addresses of the server operators, who may configure email. Unset means the first account ever created.                                           |
+| `PUBLIC_URL`   | For reset links | unset               | The address people reach Brassworth at, such as `https://inventory.example.com`. Reset links are built from this alone. Unset, no reset link is sent.             |
+| `APP_SECRET`   | No              | a `secret.key` file | At least 32 characters. Derives the key that encrypts the mail password in the database. Unset, a random key is written once to `secret.key` beside the database. |
+
+The mail server itself is not an environment variable; it is set in the app.
+See [Email](#email).
+
 ### Reserved
 
 | Variable              | Status                                                                                           |
@@ -199,6 +210,50 @@ and `SETGID`, which it needs to bind 80/443 and drop to its worker user), a
 memory limit (`MEM_LIMIT`, default `512m` for the app) and a process limit.
 
 ---
+
+## Email
+
+Brassworth can send three kinds of email: a test message, a password reset link
+when someone uses "Forgot password?", and a security notice when a password is
+changed or reset. Nothing else is ever sent, and nothing is sent until an
+operator sets it up.
+
+1. **Decide who the operator is.** Set `ADMIN_EMAILS` to your address, or leave
+   it unset and the first account created is the operator. Being an admin of a
+   property does not make someone an operator.
+2. **Set `PUBLIC_URL`** to the address people use to reach Brassworth. Reset
+   links point there and nowhere else; the server never builds a link from the
+   request's `Host` header, which a stranger controls. Without `PUBLIC_URL` the
+   "Forgot password?" link stays hidden.
+3. **Sign in as the operator** and open **Settings → Account → Email**. Pick
+   your provider; host, port and TLS fill themselves in, with notes on what
+   username and password that provider expects. Saving and sending a test
+   email ask for your own password again.
+4. **Send a test email.** It goes to your own address. If the server cannot be
+   reached the page says so in general terms; the detail is in the server log
+   (`docker logs brassworth`).
+
+Presets: Gmail, Zoho Mail, iCloud Mail, Fastmail, SendGrid, Mailgun, Postmark,
+Amazon SES, Brevo, Resend and Custom SMTP.
+
+- **Gmail** needs 2-Step Verification on and an
+  [app password](https://myaccount.google.com/apppasswords); your normal
+  password is refused. iCloud and Fastmail work the same way with their own
+  app-specific passwords.
+- **Microsoft 365 and Outlook.com** are not offered. Microsoft has retired
+  password sign-in for SMTP, so a preset would only ever fail. Send through a
+  relay provider such as SendGrid, Brevo or Resend instead, or use Custom SMTP
+  pointed at a Microsoft 365 connector.
+
+**Where the mail password lives.** It is stored in the database encrypted with
+a key from `APP_SECRET`, or, if that is unset, from a `secret.key` file written
+beside the database on first start. Be honest with yourself about what that
+buys: `secret.key` sits in the same data volume, so every backup of the volume
+carries both the database and the key. It protects a copy of the database file
+taken on its own, not a copy of the whole volume. Set `APP_SECRET` (kept in
+your `.env` or a secret manager, not the volume) if you want the key elsewhere.
+Lose the key and the saved mail password can no longer be read; enter it again
+in Settings. The password is never sent back to the browser.
 
 ## Secure cookies and plain HTTP
 
@@ -565,8 +620,15 @@ password as described in [Resetting a password](#resetting-a-password).
 
 ### Resetting a password
 
-There is no email, so nobody can reset their own forgotten password. As the
-operator, run this on the server:
+When [email](#email) is set up and `PUBLIC_URL` is set, the sign-in page shows
+"Forgot password?". Whoever uses it gets the same answer whether or not the
+address has an account. If it does, and the account has a password, a link
+valid for 30 minutes is emailed; using it sets a new password, signs that person
+out everywhere, and sends them back to sign in. Each link works once, and asking
+again cancels the previous one.
+
+Without email, nobody can reset their own forgotten password. As the operator,
+run this on the server:
 
 ```bash
 docker exec brassworth npm run reset-password -- someone@example.com

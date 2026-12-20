@@ -12,6 +12,7 @@ import { PasswordStrengthIndicator } from '@/components/auth/PasswordStrengthInd
 import { validatePasswordStrength } from '@/lib/auth/passwordValidation';
 import { isLocked } from '@/lib/auth/rateLimiter';
 import { SsoSignIn } from '@/components/auth/SsoSignIn';
+import { ForgotPassword } from '@/components/auth/ForgotPassword';
 
 const onServer = import.meta.env.VITE_STORAGE_PROVIDER === 'api';
 
@@ -131,6 +132,7 @@ export default function Auth() {
                   {isSubmitting ? 'Logging in...' : 'Login'}
                 </Button>
               </form>
+              {onServer && <ForgotPassword />}
               {onServer && <SsoSignIn />}
             </TabsContent>
             <TabsContent value="signup">

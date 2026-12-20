@@ -11,6 +11,8 @@ export interface User {
   createdAt: string;
   /** True after an admin or operator reset, until they choose their own password. */
   mustChangePassword?: boolean;
+  /** Server installs only: may configure the server itself, such as email. */
+  isOperator?: boolean;
 }
 
 export interface UserWithAuth extends User {
