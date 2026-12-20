@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
   Building2,
+  FileText,
   FolderOpen,
   Heart,
   Home,
@@ -58,6 +59,7 @@ const PAGES: { to: string; label: string; icon: LucideIcon }[] = [
   { to: '/wishlist', label: 'Wishlist', icon: Heart },
   { to: '/locations', label: 'Locations', icon: MapPin },
   { to: '/labels', label: 'Labels', icon: QrCode },
+  { to: '/report', label: 'Report', icon: FileText },
   { to: '/settings', label: 'Settings', icon: SettingsIcon },
   { to: '/organizations', label: 'Switch property', icon: Building2 },
 ];
