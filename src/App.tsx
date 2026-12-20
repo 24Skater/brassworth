@@ -12,6 +12,7 @@ import { RolesProvider } from './contexts/RolesContext';
 import { RouteEffects } from '@/components/RouteEffects';
 import { AppFooter } from '@/components/AppFooter';
 import { PasswordChangeGate } from '@/components/auth/PasswordChangeGate';
+import { CommandPalette } from '@/components/CommandPalette';
 
 // Lazy load pages for code splitting
 const Index = lazy(() => import('./pages/Index'));
@@ -53,6 +54,7 @@ const App = () => (
                 <RouteEffects />
                 <Suspense fallback={<PageLoader />}>
                   <PasswordChangeGate>
+                    <CommandPalette />
                     <Routes>
                       <Route path="/" element={<Index />} />
                       <Route path="/auth" element={<Auth />} />

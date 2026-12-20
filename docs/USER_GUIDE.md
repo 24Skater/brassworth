@@ -421,7 +421,28 @@ What is actually implemented, rather than what would be nice:
 
 Notes on the accessibility seams and how they are tested: [Extending](./EXTENDING.md).
 
-There are no application keyboard shortcuts. Nothing is bound to Ctrl+K.
+## Search and keyboard shortcuts
+
+Press **Ctrl+K** (**⌘K** on a Mac) or **/** anywhere, or use the **Search**
+button in the top navigation, to open search and commands. From there you can:
+
+- **Find an item** on the current property by name, brand, model or serial
+  number, and open it. The first eight matches are shown; the Items page has
+  the full list.
+- **Go to** any page in the navigation, or switch property.
+- **Act**: add a new item (if your role allows it), switch between light and
+  dark theme, print labels, see the keyboard shortcuts, or sign out.
+
+Use the arrow keys to move, Enter to choose and Escape to close.
+
+| Key                  | Does                          |
+| -------------------- | ----------------------------- |
+| Ctrl+K, ⌘K, or **/** | Open search and commands      |
+| **?**                | Show the keyboard shortcuts   |
+| Esc                  | Close the open dialog or menu |
+
+The shortcuts do nothing while you are typing in a field or while another
+dialog is open, so they never get in the way of what you are entering.
 
 ## Things that are not there yet
 
@@ -439,7 +460,6 @@ Stated plainly, because finding out by looking for a button is worse.
 - **No automatic price checking.** Prices on wishlist entries are recorded by
   hand. See [Wishlist and prices](./WISHLIST_AND_PRICES.md).
 - **No document uploads** other than receipts captured by the receipt scanner.
-- **No keyboard shortcuts.**
 
 ## Related
 

@@ -6,6 +6,10 @@ do not claim conformance.
 ## What is in place
 
 - A **skip link** to the main content (`src/components/common/SkipLink.tsx`).
+- **Keyboard shortcuts**: Ctrl+K / ⌘K or `/` opens search and commands, `?` lists the
+  shortcuts. They are single keys only outside text fields and dialogs, and every
+  command is also reachable with a mouse or touch through the Search button
+  (`src/components/CommandPalette.tsx`).
 - **`prefers-reduced-motion`** is respected in the stylesheet (`src/App.css`).
 - Live-region and alert roles are used for status and error messages in places.
 - `@axe-core/react` is a development dependency, so axe reports issues in the browser
