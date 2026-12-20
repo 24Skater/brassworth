@@ -160,7 +160,7 @@ Link an item to a gear profile from the bundled community catalogue, so correcti
 </td>
 <td valign="top">
 <b>Capture instead of typing</b><br>
-Photograph a data plate to pull make, model and serial. Scan a receipt to fill in the purchase. Import and export Excel.
+Photograph a data plate to pull make, model and serial. Scan a receipt to fill in the purchase. Import and export CSV for any spreadsheet.
 </td>
 </tr>
 <tr>

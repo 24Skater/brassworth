@@ -12,6 +12,7 @@ import {
   needsAttention,
   warrantyNote,
 } from '@/lib/reporting/attention';
+import { downloadCsv } from '@/lib/csv';
 import {
   buildReport,
   byBrand,
@@ -104,13 +105,7 @@ export default function Dashboard() {
   const handleDownloadReport = () => {
     try {
       const csv = reportToCsv(buildReport(items, eventsByItem, categories, locations));
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = reportFileName();
-      a.click();
-      URL.revokeObjectURL(url);
+      downloadCsv(reportFileName(), csv);
       toast.success('Report downloaded');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not build the report');

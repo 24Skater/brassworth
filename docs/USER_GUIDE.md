@@ -14,7 +14,7 @@ you are already looking at the app.
 - [Labels and scanning](#labels-and-scanning)
 - [Inventory report](#inventory-report)
 - [Installing the app](#installing-the-app)
-- [Excel import and export](#excel-import-and-export)
+- [CSV import and export](#csv-import-and-export)
 - [Properties](#properties)
 - [Locations and categories](#locations-and-categories)
 - [People, roles and permissions](#people-roles-and-permissions)
@@ -324,9 +324,13 @@ with a banner rather than letting a change appear to save and then vanish.
 Queuing changes made offline is the next release. Until then, if you check gear
 out with no signal in server mode, do it again when you have one.
 
-## Excel import and export
+## CSV import and export
 
-**Export** is on the Items page. It writes an `.xlsx` file of whatever the
+Import and export use CSV, which Excel, Numbers, LibreOffice and Google Sheets
+all open and save. Exported files carry a UTF-8 marker so Excel shows accented
+names correctly.
+
+**Export** is on the Items page. It writes a `.csv` file of whatever the
 current filters and the Active/Archived tab are showing — filter first, then
 export, if you want a subset.
 
@@ -337,17 +341,23 @@ Fifteen columns, in this order:
 `Current Estimated Value`, `Purchase Date`, `Purchase Source`,
 `Purchase Source Name`, `Notes`
 
-**Import** takes a spreadsheet with those same column headings. Click
+**Import** takes a CSV with those same column headings. Click
 **Import** on the Items page and either choose a file or drop one on the
-dialog; `.xlsx` and `.xls` are both accepted. The dialog also offers
-**Download template**, which gives you a blank workbook with the fifteen
-columns and one example row. Use it — the importer matches on column _name_,
-so a renamed heading is a silently dropped field.
+dialog. Excel workbooks (`.xlsx`, `.xls`) are not read directly: open the
+workbook in Excel or Google Sheets, save or download it as CSV, and import
+that. The dialog also offers **Download template**, which gives you a CSV with
+the fifteen columns and one example row. Use it — the importer matches on
+column _name_, so a renamed heading is a silently dropped field.
 
 `Category` and `Location` are matched by name against what already exists on
 the property.
 
-**Excel export is not a backup.** It carries items only — no history, no
+A cell that starts with `=`, `+`, `-` or `@` is written with a leading
+apostrophe, so a spreadsheet shows it as text instead of running it as a
+formula. Plain negative numbers such as `-12.50` are left alone. Importing a
+Brassworth export removes the apostrophe again.
+
+**CSV export is not a backup.** It carries items only — no history, no
 photos, no wishlist, no properties, no events. For a complete copy see
 [Backup and restore](./BACKUP.md).
 
@@ -424,7 +434,8 @@ where it is a convenience rather than a boundary.
   photo and document.
 - **Restore from backup**: choose a backup file. You are shown what it contains
   before anything is replaced.
-- **Export Data**: the Excel report, the same one as on the Items page.
+- **Export Data**: three CSV files — items, locations and categories — for the
+  whole property. Your browser may ask once whether to allow several downloads.
 - **Import Data**: sends you to the Items page importer.
 - **Danger zone**: clear all data. Irreversible, Admin only, and worth taking a
   backup before touching.

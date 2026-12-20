@@ -1,6 +1,7 @@
 import type { Category, Item, ItemEvent, ItemStatus, Location } from '@/types';
 import { costOfOwnership, currentValue, resolveAcquisition } from '@/lib/valuation';
 import { deriveStatus } from '@/lib/lifecycle';
+import { toCsv } from '@/lib/csv';
 
 /**
  * Aggregating a collection into the numbers worth looking at.
@@ -226,20 +227,11 @@ const REPORT_HEADERS: Array<[keyof ReportRow, string]> = [
   ['repairSpend', 'Repair spend'],
 ];
 
-/** RFC 4180 escaping: quote anything containing a comma, quote or newline. */
-function escapeCell(value: string | number): string {
-  const text = String(value);
-  if (/[",\n\r]/.test(text)) {
-    return `"${text.replace(/"/g, '""')}"`;
-  }
-  return text;
-}
-
 export function reportToCsv(rows: readonly ReportRow[]): string {
-  const header = REPORT_HEADERS.map(([, label]) => escapeCell(label)).join(',');
-  const body = rows.map((row) => REPORT_HEADERS.map(([key]) => escapeCell(row[key])).join(','));
-
-  return [header, ...body].join('\r\n');
+  return toCsv([
+    REPORT_HEADERS.map(([, label]) => label),
+    ...rows.map((row) => REPORT_HEADERS.map(([key]) => row[key])),
+  ]);
 }
 
 /** e.g. brassworth-report-2026-09-05.csv */

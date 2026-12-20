@@ -26,7 +26,7 @@ import { AccountSettings } from '@/components/settings/AccountSettings';
 import { Combobox } from '@/components/ui/combobox';
 import { DEFAULT_CURRENCY, currencyCodes } from '@/lib/money';
 import { toast } from 'sonner';
-import * as XLSX from 'xlsx';
+import { downloadCsv, recordsToCsv } from '@/lib/csv';
 import { storage } from '@/lib/storage';
 import { createBackup, backupFileName, restoreBackup, parseBackup, summarise } from '@/lib/backup';
 
@@ -141,7 +141,8 @@ export default function Settings() {
       const locations = allLocations.filter((loc) => loc.organizationId === currentOrg.id);
       const categories = allCategories.filter((cat) => cat.organizationId === currentOrg.id);
 
-      const workbook = XLSX.utils.book_new();
+      const fileName = (sheet: string) =>
+        `${currentOrg.name}-${sheet}-${new Date().toISOString().split('T')[0]}.csv`;
 
       // Export items
       const itemsData = items.map((item) => ({
@@ -160,32 +161,47 @@ export default function Settings() {
         Notes: item.notes || '',
       }));
 
-      const itemsSheet = XLSX.utils.json_to_sheet(itemsData);
-      XLSX.utils.book_append_sheet(workbook, itemsSheet, 'Items');
-
       // Export locations
       const locationsData = locations.map((loc) => ({
         Name: loc.name,
         'Parent Location': locations.find((l) => l.id === loc.parentLocationId)?.name || '',
         Notes: loc.notes || '',
       }));
-      const locationsSheet = XLSX.utils.json_to_sheet(locationsData);
-      XLSX.utils.book_append_sheet(workbook, locationsSheet, 'Locations');
 
       // Export categories
       const categoriesData = categories.map((cat) => ({
         Name: cat.name,
         Description: cat.description || '',
       }));
-      const categoriesSheet = XLSX.utils.json_to_sheet(categoriesData);
-      XLSX.utils.book_append_sheet(workbook, categoriesSheet, 'Categories');
 
-      // Download
-      XLSX.writeFile(
-        workbook,
-        `${currentOrg.name}-inventory-${new Date().toISOString().split('T')[0]}.xlsx`
+      // A CSV holds one table, so the workbook's three sheets become three files.
+      downloadCsv(
+        fileName('items'),
+        recordsToCsv(
+          [
+            'Name',
+            'Description',
+            'Category',
+            'Location',
+            'Brand',
+            'Model',
+            'Serial Number',
+            'Purchase Date',
+            'Purchase Price',
+            'Current Value',
+            'Condition',
+            'Quantity',
+            'Notes',
+          ],
+          itemsData
+        )
       );
-      toast.success('Data exported successfully');
+      downloadCsv(
+        fileName('locations'),
+        recordsToCsv(['Name', 'Parent Location', 'Notes'], locationsData)
+      );
+      downloadCsv(fileName('categories'), recordsToCsv(['Name', 'Description'], categoriesData));
+      toast.success('Exported items, locations and categories as three CSV files');
     } catch (error) {
       toast.error('Failed to export data');
     }
@@ -440,14 +456,15 @@ export default function Settings() {
                   <CardHeader>
                     <CardTitle>Export Data</CardTitle>
                     <CardDescription>
-                      A spreadsheet of items, locations and categories for this property. Useful for
-                      reports — for a complete copy of your data, use the backup above.
+                      CSV files of items, locations and categories for this property, which open in
+                      Excel, Numbers or Google Sheets. Useful for reports — for a complete copy of
+                      your data, use the backup above.
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
                     <Button onClick={handleExportData}>
                       <Download className="h-4 w-4 mr-2" />
-                      Export to Excel
+                      Export to CSV
                     </Button>
                   </CardContent>
                 </Card>
@@ -455,7 +472,7 @@ export default function Settings() {
                 <Card>
                   <CardHeader>
                     <CardTitle>Import Data</CardTitle>
-                    <CardDescription>Bulk import items from an Excel file</CardDescription>
+                    <CardDescription>Bulk import items from a CSV file</CardDescription>
                   </CardHeader>
                   <CardContent>
                     <Button onClick={() => navigate('/items')} variant="outline">

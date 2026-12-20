@@ -208,9 +208,9 @@ receipt and data-plate OCR, and **pdf.js**. Both are loaded only on the paths th
 them. Do not import either at module top level in a component that renders on every
 page.
 
-> Known weight: `xlsx` is 425 KB and carries two unfixed high advisories with no
-> upgrade path. Replacing it would fix a security gate and a bundle budget at the same
-> time, and is one of the more valuable contributions available right now.
+Spreadsheet import and export is plain CSV through `src/lib/csv.ts`, which has no
+dependency. It replaced `xlsx`, which weighed 425 KB and carried two unfixed high
+advisories. Please do not bring a spreadsheet library back for a feature CSV can serve.
 
 TanStack Query is on v5 here. If you are copying configuration from an older tutorial,
 note that `cacheTime` was renamed `gcTime` in v5 — the old name is silently ignored.
