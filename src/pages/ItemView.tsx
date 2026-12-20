@@ -4,6 +4,7 @@ import { Navigation } from '@/components/Navigation';
 import { useOrganization } from '@/contexts/OrganizationContext';
 import { storage } from '@/lib/storage';
 import { deriveStatus, isOverdue } from '@/lib/lifecycle';
+import { formatDay, warrantyNote } from '@/lib/reporting/attention';
 import { ItemStatusBadge } from '@/components/items/ItemStatusBadge';
 import { ItemValueSummary } from '@/components/items/ItemValueSummary';
 import { ItemLifecycle } from '@/components/items/ItemLifecycle';
@@ -116,6 +117,7 @@ export default function ItemView() {
   }
 
   const subtitle = [item.brand, item.model].filter(Boolean).join(' ');
+  const warranty = warrantyNote(item.warrantyUntil);
 
   return (
     <div className="min-h-screen bg-background">
@@ -127,6 +129,12 @@ export default function ItemView() {
             {subtitle && <p className="text-muted-foreground">{subtitle}</p>}
             {item.serialNumber && (
               <p className="text-sm text-muted-foreground">Serial {item.serialNumber}</p>
+            )}
+            {item.warrantyUntil && (
+              <p className="text-sm text-muted-foreground" data-testid="warranty-line">
+                Warranty until {formatDay(item.warrantyUntil)}
+                {warranty && ` (${warranty})`}
+              </p>
             )}
           </div>
           <div className="flex items-center gap-3">

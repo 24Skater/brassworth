@@ -5,7 +5,13 @@ import { useOrganization } from '@/contexts/OrganizationContext';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { storage } from '@/lib/storage';
-import { groupByItem, overdueItems } from '@/lib/lifecycle';
+import { groupByItem } from '@/lib/lifecycle';
+import {
+  ATTENTION_LABELS,
+  formatDay,
+  needsAttention,
+  warrantyNote,
+} from '@/lib/reporting/attention';
 import {
   buildReport,
   byBrand,
@@ -19,7 +25,7 @@ import {
 import { ValueBreakdown } from '@/components/ValueBreakdown';
 import { toast } from 'sonner';
 import type { ItemEvent } from '@/types';
-import { Package, MapPin, FolderOpen, FileDown } from 'lucide-react';
+import { AlertTriangle, Package, MapPin, FolderOpen, FileDown } from 'lucide-react';
 import { Navigation } from '@/components/Navigation';
 import { DashboardSkeleton } from '@/components/common/Skeletons';
 import { Item, Location, Category } from '@/types';
@@ -87,7 +93,8 @@ export default function Dashboard() {
   if (!user) return null;
 
   const eventsByItem = groupByItem(itemEvents);
-  const overdue = overdueItems(eventsByItem);
+  const attention = needsAttention(items, eventsByItem);
+  const hasOverdue = attention.some((entry) => entry.reason.endsWith('OVERDUE'));
   const held = heldItems(items, eventsByItem);
   const totals = portfolioTotals(items, eventsByItem);
   const categoryBreakdown = byCategory(held, eventsByItem, categories);
@@ -109,8 +116,6 @@ export default function Dashboard() {
       toast.error(error instanceof Error ? error.message : 'Could not build the report');
     }
   };
-
-  const itemName = (itemId: string) => items.find((i) => i.id === itemId)?.name ?? 'Unknown item';
 
   // Both figures now come from the valuation engine, so depreciation and sold
   // items are reflected rather than every item counting at its purchase price.
@@ -176,19 +181,28 @@ export default function Dashboard() {
               </Card>
             </div>
 
-            {overdue.length > 0 && (
-              <Card className="border-destructive" data-testid="overdue-card">
+            {attention.length > 0 && (
+              <Card
+                className={hasOverdue ? 'border-destructive' : undefined}
+                data-testid="attention-card"
+              >
                 <CardHeader>
-                  <CardTitle className="text-destructive">
-                    {overdue.length} item{overdue.length === 1 ? '' : 's'} overdue
+                  <CardTitle className="flex items-center gap-2">
+                    <AlertTriangle
+                      className={`h-5 w-5 ${hasOverdue ? 'text-destructive' : 'text-muted-foreground'}`}
+                      aria-hidden="true"
+                    />
+                    Needs attention
                   </CardTitle>
-                  <CardDescription>Lent out and past the date they were due back.</CardDescription>
+                  <CardDescription>
+                    Overdue loans and repairs, and warranties ending within 30 days.
+                  </CardDescription>
                 </CardHeader>
                 <CardContent>
                   <ul className="space-y-2">
-                    {overdue.map((entry) => (
+                    {attention.map((entry) => (
                       <li
-                        key={entry.itemId}
+                        key={`${entry.reason}-${entry.itemId}`}
                         className="flex flex-wrap items-baseline gap-x-2 text-sm"
                       >
                         <button
@@ -196,11 +210,20 @@ export default function Dashboard() {
                           className="font-medium underline underline-offset-2 hover:text-primary"
                           onClick={() => navigate(`/items/${entry.itemId}`)}
                         >
-                          {itemName(entry.itemId)}
+                          {entry.itemName}
                         </button>
+                        <span
+                          className={
+                            entry.reason.endsWith('OVERDUE') ? 'text-destructive' : undefined
+                          }
+                        >
+                          {ATTENTION_LABELS[entry.reason]}
+                        </span>
                         {entry.holder && <span>with {entry.holder}</span>}
                         <span className="text-muted-foreground">
-                          due {new Date(entry.expectedBackOn).toLocaleDateString()}
+                          {entry.reason.endsWith('OVERDUE')
+                            ? `due ${new Date(entry.date).toLocaleDateString()}`
+                            : `${warrantyNote(entry.date)}, ${formatDay(entry.date)}`}
                         </span>
                       </li>
                     ))}

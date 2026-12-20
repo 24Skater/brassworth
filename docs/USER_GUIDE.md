@@ -88,6 +88,7 @@ Only **Name** and **Condition** are required.
 | Condition                      | Required. New, Good, Fair, Poor, Damaged, Disposed.                           |
 | Quantity                       | For things you own several identical copies of. Defaults to 1.                |
 | Purchase date, Purchase price  | Feed every depreciation calculation and the cost-of-ownership figures.        |
+| Warranty until                 | The last day the warranty covers it. Shown on the item and the dashboard.     |
 | Current estimated value        | What it is worth now. Calculated for you unless the method is Manual or None. |
 | Purchase source                | Store, Online, Donation or Other.                                             |
 | Source name                    | Which store, which site.                                                      |
@@ -96,6 +97,15 @@ Only **Name** and **Condition** are required.
 
 Fill in what you know. A record with a name and a photo is worth more than no
 record, and every field can be added later.
+
+### Needs attention
+
+The dashboard shows a **Needs attention** card when something wants looking
+at: loans and repairs past the date they were due back, warranties ending in
+the next 30 days, and warranties that ran out in the last 30. Each name opens
+the item. Archived, sold and lost items are left out. When nothing needs
+attention, the card is not shown. There are no reminders or notifications
+beyond this card.
 
 ## Views, search and filters
 

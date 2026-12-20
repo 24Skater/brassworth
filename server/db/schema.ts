@@ -143,6 +143,7 @@ export const items = sqliteTable(
      */
     gearProfileId: text('gear_profile_id'),
     purchaseDate: text('purchase_date'),
+    warrantyUntil: text('warranty_until'),
     purchasePrice: real('purchase_price'),
     purchaseLocation: text('purchase_location'),
     purchaseSourceName: text('purchase_source_name'),

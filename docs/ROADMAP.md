@@ -406,6 +406,10 @@ A printable inventory report (`/report`: grouped by location, with subtotals, pr
 as PDF through the browser) is a first step toward the claim packet, not the packet itself. It
 carries no photos, receipts or documents.
 
+- [x] Warranty end date on an item, with warranties ending or recently expired, and overdue
+      loans and repairs, gathered in a "Needs attention" card on the dashboard. A field on the
+      item rather than an event, and no reminders or notifications yet.
+
 ---
 
 ## Release milestones

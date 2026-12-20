@@ -88,6 +88,8 @@ export interface Item {
    */
   gearProfileId?: string;
   purchaseDate?: string;
+  /** Last day the warranty covers the item, as an ISO date. */
+  warrantyUntil?: string;
   purchasePrice?: number;
   currentEstimatedValue?: number;
   /** How to estimate current value. Defaults to NONE. */
