@@ -23,12 +23,15 @@ import { ThemeToggle } from '@/components/ThemeToggle';
 import { AppearanceSettings } from '@/components/settings/AppearanceSettings';
 import { ArrowLeft, Save, Download, Upload, DatabaseBackup } from 'lucide-react';
 import { AccountSettings } from '@/components/settings/AccountSettings';
+import { EmailSettings } from '@/components/settings/EmailSettings';
 import { Combobox } from '@/components/ui/combobox';
 import { DEFAULT_CURRENCY, currencyCodes } from '@/lib/money';
 import { toast } from 'sonner';
 import { downloadCsv, recordsToCsv } from '@/lib/csv';
 import { storage } from '@/lib/storage';
 import { createBackup, backupFileName, restoreBackup, parseBackup, summarise } from '@/lib/backup';
+
+const onServer = import.meta.env.VITE_STORAGE_PROVIDER === 'api';
 
 export default function Settings() {
   const navigate = useNavigate();
@@ -271,6 +274,7 @@ export default function Settings() {
 
           <TabsContent value="account" className="space-y-4">
             <AccountSettings />
+            {onServer && <EmailSettings />}
           </TabsContent>
 
           <TabsContent value="appearance" className="space-y-4">
