@@ -31,6 +31,7 @@ import { Navigation } from '@/components/Navigation';
 import { DashboardSkeleton } from '@/components/common/Skeletons';
 import { Item, Location, Category } from '@/types';
 import { useMoney } from '@/hooks/useMoney';
+import { itemPath } from '@/lib/labels/itemUrl';
 
 export default function Dashboard() {
   const money = useMoney();
@@ -203,7 +204,7 @@ export default function Dashboard() {
                         <button
                           type="button"
                           className="font-medium underline underline-offset-2 hover:text-primary"
-                          onClick={() => navigate(`/items/${entry.itemId}`)}
+                          onClick={() => navigate(itemPath(entry.itemId))}
                         >
                           {entry.itemName}
                         </button>

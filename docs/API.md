@@ -225,19 +225,37 @@ arrive with an identity already; otherwise the server generates a UUID. The inse
 existing row rather than an error -- which makes the call idempotent by id, and also means a
 `201` is not proof that anything was written.
 
-`PATCH` returns `404` `That record does not exist.` when no row matches the id within the org.
-`DELETE` does not: it returns `{ "ok": true }` whether or not a row was there.
+A record `id` must match `^[A-Za-z0-9_-]{1,64}$` (UUIDs do). Ids become client routes such as
+`/items/:id`, so anything carrying path syntax (`../../auth`) is refused with `400`.
+
+`PATCH` validates the body against the collection's schema with every field optional: unknown
+keys, `id` and `organizationId` are stripped, defaults are not applied (a rename does not
+reset `condition`), and a body that is invalid or left empty after stripping is `400`
+`That update is not valid.` It returns `404` `That record does not exist.` when no row matches
+the id within the org. `DELETE` does not: it returns `{ "ok": true }` whether or not a row was
+there.
+
+A write that breaks a database constraint -- most often a foreign key, such as an
+`item-events` row whose `itemId` does not exist -- is `400`, not `500`, on POST, PATCH and PUT.
 
 `PUT` is a whole-collection replace, backing the provider's `replaceCollection`. It deletes
-every row for that organization and inserts the supplied array in one pass. The delete is
+every row for that organization and inserts the supplied array, inside one transaction and in
+chunks, so a failing insert rolls the delete back and the previous rows survive. The delete is
 scoped by `organization_id`, so no other tenant is touched. Validation is all-or-nothing --
-one bad record and the entire request is rejected with `400` before anything is deleted.
+one bad record and the entire request is rejected with `400` before anything is deleted. At
+most 10,000 rows are accepted per request; more is `413`.
 
 Write bodies are validated per collection by the Zod schemas in
 [`server/routes/collections.ts`](../server/routes/collections.ts). Two details worth calling
 out: `gear-profiles` accepts `specs` either as an array of `{ label, value, unit? }` or as a
 JSON string, and stores it as text; and it refuses `source` entirely, so no client can mint a
 row the interface would treat as read-only catalogue data.
+
+Link fields -- `gear-profiles` `manualUrl`, `partsUrl`, `productUrl`, and `url` on `wishlist`
+and `prices` -- accept only `http(s)` URLs or an empty string; `javascript:` and `data:` are
+refused. `photos.fileUrl` must be a base64 `data:image/(png|jpeg|webp|gif|avif|heic|heif|bmp)`
+URL, as the browser's file reader produces, so no remote (tracking) URLs; `documents.fileUrl`
+additionally allows `data:application/pdf`.
 
 ---
 

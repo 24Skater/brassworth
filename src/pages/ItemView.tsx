@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import type { Item, ItemEvent } from '@/types';
 import { ArrowLeft, Pencil } from 'lucide-react';
+import { itemPath } from '@/lib/labels/itemUrl';
 
 /**
  * One item, built for acting on rather than editing. This is what a scanned
@@ -140,7 +141,7 @@ export default function ItemView() {
           <div className="flex items-center gap-3">
             <ItemStatusBadge status={deriveStatus(events)} overdue={isOverdue(events)} />
             <Button asChild variant="outline">
-              <Link to={`/items/${item.id}/edit`}>
+              <Link to={itemPath(item.id, '/edit')}>
                 <Pencil className="h-4 w-4 mr-2" />
                 Edit
               </Link>

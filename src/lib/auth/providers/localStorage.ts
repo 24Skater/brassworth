@@ -22,7 +22,11 @@ const SESSION_EXPIRY_HOURS_SHORT = parseInt(
 ); // 24 hours if not "remember me"
 
 // PBKDF2 configuration - secure key derivation
-const PBKDF2_ITERATIONS = 100000;
+// New hashes are stored as "<iterations>$<hex>"; a bare hex hash predates that
+// and was made with LEGACY_PBKDF2_ITERATIONS, so it still verifies and is
+// upgraded on the next successful login.
+export const PBKDF2_ITERATIONS = 600000;
+const LEGACY_PBKDF2_ITERATIONS = 100000;
 const PBKDF2_HASH = 'SHA-256';
 const SALT_LENGTH = 16; // 128 bits
 
@@ -43,6 +47,17 @@ function generateSalt(): string {
  * - Uses key stretching with many iterations (slows down brute force)
  */
 async function hashPasswordWithSalt(password: string, salt: string): Promise<string> {
+  return `${PBKDF2_ITERATIONS}$${await deriveHex(password, salt, PBKDF2_ITERATIONS)}`;
+}
+
+/** The iteration count and hex digest of a stored hash, either format. */
+function parseStoredHash(stored: string): { iterations: number; hex: string } {
+  const [count, hex] = stored.split('$');
+  if (hex === undefined) return { iterations: LEGACY_PBKDF2_ITERATIONS, hex: stored };
+  return { iterations: Number(count), hex };
+}
+
+async function deriveHex(password: string, salt: string, iterations: number): Promise<string> {
   const encoder = new TextEncoder();
   const passwordData = encoder.encode(password);
   const saltData = hexToUint8Array(salt);
@@ -57,7 +72,7 @@ async function hashPasswordWithSalt(password: string, salt: string): Promise<str
     {
       name: 'PBKDF2',
       salt: saltData,
-      iterations: PBKDF2_ITERATIONS,
+      iterations,
       hash: PBKDF2_HASH,
     },
     keyMaterial,
@@ -91,13 +106,15 @@ function generateTemporaryPassword(): string {
 /**
  * Verify a password against a stored hash and salt
  */
-async function verifyPassword(password: string, hash: string, salt: string): Promise<boolean> {
-  const passwordHash = await hashPasswordWithSalt(password, salt);
+async function verifyPassword(password: string, stored: string, salt: string): Promise<boolean> {
+  const { iterations, hex } = parseStoredHash(stored);
+  if (!Number.isSafeInteger(iterations) || iterations < 1) return false;
+  const passwordHash = await deriveHex(password, salt, iterations);
   // Use timing-safe comparison to prevent timing attacks
-  if (passwordHash.length !== hash.length) return false;
+  if (passwordHash.length !== hex.length) return false;
   let result = 0;
   for (let i = 0; i < passwordHash.length; i++) {
-    result |= passwordHash.charCodeAt(i) ^ hash.charCodeAt(i);
+    result |= passwordHash.charCodeAt(i) ^ hex.charCodeAt(i);
   }
   return result === 0;
 }
@@ -154,6 +171,9 @@ export class LocalStorageAuthProvider implements AuthProviderInterface {
         userWithAuth.passwordHash,
         userWithAuth.passwordSalt
       );
+      if (isValid && parseStoredHash(userWithAuth.passwordHash).iterations < PBKDF2_ITERATIONS) {
+        await this.migrateUserPassword(userWithAuth, password);
+      }
     } else {
       // Legacy verification for users created before salt was added
       const legacyHash = await legacyHashPassword(password);

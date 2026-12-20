@@ -1,4 +1,5 @@
 import { createWorker } from 'tesseract.js';
+import { TESSERACT_OEM, TESSERACT_WORKER_OPTIONS } from '@/lib/ocrAssets';
 import { parseDataPlate, type DataPlateReading } from './dataPlate';
 
 /**
@@ -23,7 +24,7 @@ export interface DataPlateOcr {
  */
 export class TesseractDataPlateOcr implements DataPlateOcr {
   async read(file: File, knownBrands: readonly string[]): Promise<DataPlateReading> {
-    const worker = await createWorker('eng');
+    const worker = await createWorker('eng', TESSERACT_OEM, TESSERACT_WORKER_OPTIONS);
 
     try {
       const {

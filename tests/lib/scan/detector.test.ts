@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isNativeDetectorAvailable, resolveDetector } from '@/lib/scan/detector';
+import { isNativeDetectorAvailable, resolveDetector, zxingLocateFile } from '@/lib/scan/detector';
 
 afterEach(() => {
   delete (globalThis as Record<string, unknown>).BarcodeDetector;
@@ -29,6 +29,23 @@ describe('resolveDetector', () => {
     await resolveDetector();
 
     expect(construct).toHaveBeenCalledWith({ formats: ['qr_code'] });
+  });
+
+  it('points the ponyfill at the pinned WebAssembly path the CSP allows', () => {
+    expect(zxingLocateFile('zxing_reader.wasm', 'https://app.example/assets/')).toBe(
+      'https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.3/dist/reader/zxing_reader.wasm'
+    );
+  });
+
+  it('leaves non-WebAssembly files where the ponyfill expects them', () => {
+    expect(zxingLocateFile('zxing_reader.data', 'https://app.example/assets/')).toBe(
+      'https://app.example/assets/zxing_reader.data'
+    );
+  });
+
+  it('pins the same zxing-wasm version the ponyfill was built against', async () => {
+    const { ZXING_WASM_VERSION } = await import('barcode-detector/ponyfill');
+    expect(zxingLocateFile('zxing_reader.wasm', '')).toContain(`zxing-wasm@${ZXING_WASM_VERSION}/`);
   });
 
   it('falls back to the ponyfill and still detects', async () => {

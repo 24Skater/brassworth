@@ -10,7 +10,8 @@ export class RateLimiter {
   constructor(
     private readonly limit: number,
     private readonly windowMs: number,
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = Date.now,
+    private readonly maxKeys = 10_000
   ) {}
 
   /** Milliseconds until the key may try again, or 0 when it is not blocked. */
@@ -35,11 +36,18 @@ export class RateLimiter {
     this.windows.delete(key);
   }
 
-  /** Drop expired windows so a spray of distinct keys cannot grow the map forever. */
+  /**
+   * Drop expired windows, then the oldest live ones, so a spray of distinct keys
+   * cannot grow the map past maxKeys. Map iteration is insertion order.
+   */
   private sweep(now: number): void {
-    if (this.windows.size < 10_000) return;
+    if (this.windows.size < this.maxKeys) return;
     for (const [key, entry] of this.windows) {
       if (entry.resetAt <= now) this.windows.delete(key);
+    }
+    for (const key of this.windows.keys()) {
+      if (this.windows.size < this.maxKeys) break;
+      this.windows.delete(key);
     }
   }
 }

@@ -32,6 +32,7 @@ import {
   progressFor,
   readyToBuy,
   sortEntries,
+  normalizeWebUrl,
   wishlistTotals,
 } from '@/lib/wishlist';
 import { alertsFor, groupObservations, priceStats, trend } from '@/lib/prices';
@@ -44,6 +45,7 @@ import type {
 import { toast } from 'sonner';
 import { ArrowLeft, Check, Plus, PiggyBank, Tag, Trash2, TrendingDown } from 'lucide-react';
 import { useMoney } from '@/hooks/useMoney';
+import { itemPath } from '@/lib/labels/itemUrl';
 
 const today = () => new Date().toISOString().split('T')[0] as string;
 
@@ -137,6 +139,12 @@ export default function Wishlist() {
       return;
     }
 
+    const url = normalizeWebUrl(form.url);
+    if (url === null) {
+      toast.error('Enter a web address starting with https://, or leave it blank.');
+      return;
+    }
+
     await storage.createWishlistEntry({
       organizationId: currentOrg.id,
       name: form.name.trim(),
@@ -144,7 +152,7 @@ export default function Wishlist() {
       model: form.model.trim() || undefined,
       targetPrice: target,
       priority: form.priority,
-      url: form.url.trim() || undefined,
+      url,
       notes: form.notes.trim() || undefined,
     });
 
@@ -436,7 +444,7 @@ export default function Wishlist() {
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => navigate(`/items/${entry.purchasedItemId}`)}
+                        onClick={() => navigate(itemPath(entry.purchasedItemId ?? ''))}
                       >
                         View the item
                       </Button>

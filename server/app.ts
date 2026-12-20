@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import type { Database } from './db';
 import { memberships, oidcAccounts, organizations, sessions, userRoles, users } from './db/schema';
-import { hashPassword, verifyPassword } from './auth/password';
+import { hashPassword, ServerBusyError, verifyPassword } from './auth/password';
 import {
   buildClearedSessionCookie,
   buildSessionCookie,
@@ -21,7 +21,12 @@ import {
   SESSION_TTL_HOURS,
 } from './auth/session';
 import { AccessError, isRole, requireOrgAccess, type Role } from './auth/access';
-import { COLLECTIONS, isCollection } from './routes/collections';
+import {
+  COLLECTIONS,
+  MAX_REPLACE_ROWS,
+  isCollection,
+  isConstraintError,
+} from './routes/collections';
 import { catalogueSourceFrom, fetchCatalogue } from './gear/catalogueSource';
 import {
   LoginAttemptStore,
@@ -123,14 +128,18 @@ export function createApp({
   const oidcSettings = oidc === undefined ? readOidcSettings() : oidc;
   const loginAttempts = new LoginAttemptStore();
   const loginLimiter = new RateLimiter(5, 15 * MINUTE);
+  // Failed logins per IP across every email, so one address cannot spray a password at many accounts.
+  const loginIpLimiter = new RateLimiter(20, 15 * MINUTE);
   const signupLimiter = new RateLimiter(10, 60 * MINUTE);
   const passwordLimiter = new RateLimiter(5, 15 * MINUTE);
   const logEvents = process.env.NODE_ENV !== 'test';
 
   const clientIp = (c: Context): string => {
     if (trustProxy) {
-      const first = c.req.header('x-forwarded-for')?.split(',')[0]?.trim();
-      if (first) return first;
+      // The rightmost entry is the one our own proxy appended; anything left of
+      // it came from the client and can be forged. One trusted proxy only.
+      const last = c.req.header('x-forwarded-for')?.split(',').pop()?.trim();
+      if (last) return last;
     }
     try {
       return getConnInfo(c).remote.address ?? 'unknown';
@@ -169,11 +178,27 @@ export function createApp({
         defaultSrc: ["'self'"],
         // OCR (tesseract.js) loads its worker and core from jsdelivr via
         // importScripts in a blob: worker, and needs WebAssembly. No 'unsafe-eval'.
-        scriptSrc: ["'self'", "'wasm-unsafe-eval'", 'https://cdn.jsdelivr.net'],
-        workerSrc: ["'self'", 'blob:', 'https://cdn.jsdelivr.net'],
-        connectSrc: ["'self'", 'https://cdn.jsdelivr.net'],
+        // Exact package paths only, mirroring src/lib/ocrAssets.ts, so the rest
+        // of the CDN (anyone's npm package) cannot run script here.
+        scriptSrc: [
+          "'self'",
+          "'wasm-unsafe-eval'",
+          'https://cdn.jsdelivr.net/npm/tesseract.js@v6.0.1/dist/worker.min.js',
+          'https://cdn.jsdelivr.net/npm/tesseract.js-core@v6.0.0/',
+        ],
+        workerSrc: [
+          "'self'",
+          'blob:',
+          'https://cdn.jsdelivr.net/npm/tesseract.js@v6.0.1/dist/worker.min.js',
+        ],
+        connectSrc: [
+          "'self'",
+          'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng/4.0.0_best_int/',
+          'https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.3/dist/reader/',
+        ],
         styleSrc: ["'self'", "'unsafe-inline'"],
-        imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+        // Photos are data: URLs and exports blob:; nothing needs remote images.
+        imgSrc: ["'self'", 'data:', 'blob:'],
         fontSrc: ["'self'", 'data:'],
         objectSrc: ["'none'"],
         frameAncestors: ["'none'"],
@@ -270,6 +295,10 @@ export function createApp({
   app.onError((error, c) => {
     if (error instanceof AccessError) {
       return c.json({ error: error.message }, error.status);
+    }
+    if (error instanceof ServerBusyError) {
+      c.header('Retry-After', '5');
+      return c.json({ error: error.message }, 503);
     }
     if (error instanceof HTTPException) {
       // csrf() throws a bare 403 with no message.
@@ -373,25 +402,22 @@ export function createApp({
     }
 
     const email = normaliseEmail(parsed.data.email);
-    const limitKey = `${clientIp(c)}|${email}`;
-    const wait = loginLimiter.retryAfterMs(limitKey);
+    const ip = clientIp(c);
+    const limitKey = `${ip}|${email}`;
+    const wait = Math.max(loginLimiter.retryAfterMs(limitKey), loginIpLimiter.retryAfterMs(ip));
     if (wait > 0) return rateLimited(c, wait, { email });
 
     const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
 
-    // Hash even when the account does not exist, so a missing account and a
-    // wrong password take the same time.
+    // Hash even when the account does not exist or has no password (signs in
+    // through an identity provider), so neither case is told apart by timing
+    // or by the response.
     const hash = user?.passwordHash ?? (await placeholderHash());
     const valid = await verifyPassword(parsed.data.password, hash);
 
-    if (user && !user.passwordHash) {
-      // An account created through an identity provider has no password to
-      // check. Saying so beats an "incorrect password" they can never satisfy.
-      return c.json({ error: 'This account signs in through your identity provider.' }, 401);
-    }
-
-    if (!user || !valid) {
+    if (!user?.passwordHash || !valid) {
       loginLimiter.hit(limitKey);
+      loginIpLimiter.hit(ip);
       logAuth(c, 'login_failed', { email });
       return c.json({ error: 'Email address or password is incorrect.' }, 401);
     }
@@ -832,10 +858,15 @@ export function createApp({
     const id = typeof parsed.data.id === 'string' ? parsed.data.id : randomUUID();
 
     // organizationId comes from the verified path, never the body.
-    await db
-      .insert(spec.table)
-      .values({ ...parsed.data, id, organizationId: orgId } as never)
-      .onConflictDoNothing();
+    try {
+      await db
+        .insert(spec.table)
+        .values({ ...parsed.data, id, organizationId: orgId } as never)
+        .onConflictDoNothing();
+    } catch (error) {
+      if (isConstraintError(error)) return c.json({ error: 'That record is not valid.' }, 400);
+      throw error;
+    }
 
     const [row] = await db
       .select()
@@ -851,18 +882,21 @@ export function createApp({
     const orgId = c.req.param('orgId');
     await requireOrgAccess(lookupRole, c.get('viewer')?.id, orgId, spec.write);
 
-    const body = await c.req.json().catch(() => null);
-    if (!body || typeof body !== 'object')
+    // The patch schema has no id or organizationId and strips unknown keys: one
+    // would move a record, the other would move it into somebody else's property.
+    const parsed = spec.patch.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success || Object.keys(parsed.data).length === 0)
       return c.json({ error: 'That update is not valid.' }, 400);
 
-    // id and organizationId are never taken from an update body: one would move
-    // a record, the other would move it into somebody else's property.
-    const { id: _id, organizationId: _org, ...changes } = body as Record<string, unknown>;
-
-    await db
-      .update(spec.table)
-      .set(changes as never)
-      .where(and(eq(spec.table.id, c.req.param('id')), eq(spec.table.organizationId, orgId)));
+    try {
+      await db
+        .update(spec.table)
+        .set(parsed.data as never)
+        .where(and(eq(spec.table.id, c.req.param('id')), eq(spec.table.organizationId, orgId)));
+    } catch (error) {
+      if (isConstraintError(error)) return c.json({ error: 'That update is not valid.' }, 400);
+      throw error;
+    }
 
     const [row] = await db
       .select()
@@ -893,19 +927,30 @@ export function createApp({
     await requireOrgAccess(lookupRole, c.get('viewer')?.id, orgId, spec.write);
 
     const body = await c.req.json().catch(() => null);
-    const parsed = z.array(spec.schema).safeParse((body as { rows?: unknown })?.rows);
+    const rows = (body as { rows?: unknown })?.rows;
+    if (Array.isArray(rows) && rows.length > MAX_REPLACE_ROWS)
+      return c.json({ error: `At most ${MAX_REPLACE_ROWS} records can be replaced at once.` }, 413);
+    const parsed = z.array(spec.schema).safeParse(rows);
     if (!parsed.success) return c.json({ error: 'Those records are not valid.' }, 400);
 
-    // Scoped delete then insert: only this organisation's rows are touched.
-    await db.delete(spec.table).where(eq(spec.table.organizationId, orgId));
-    if (parsed.data.length > 0) {
-      await db.insert(spec.table).values(
-        parsed.data.map((row) => ({
-          ...row,
-          id: typeof row.id === 'string' ? row.id : randomUUID(),
-          organizationId: orgId,
-        })) as never
-      );
+    const values = parsed.data.map((row) => ({
+      ...row,
+      id: typeof row.id === 'string' ? row.id : randomUUID(),
+      organizationId: orgId,
+    }));
+
+    // Scoped delete then insert, all or nothing: a failed insert must not leave
+    // the collection empty. Chunked to stay under SQLite's bound-variable limit.
+    try {
+      await db.transaction(async (tx) => {
+        await tx.delete(spec.table).where(eq(spec.table.organizationId, orgId));
+        for (let start = 0; start < values.length; start += 200) {
+          await tx.insert(spec.table).values(values.slice(start, start + 200) as never);
+        }
+      });
+    } catch (error) {
+      if (isConstraintError(error)) return c.json({ error: 'Those records are not valid.' }, 400);
+      throw error;
     }
 
     return c.json({ ok: true, count: parsed.data.length });

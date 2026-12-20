@@ -131,12 +131,12 @@ effect.
 
 ### Sign-up, proxy and privacy
 
-| Variable                | Required | Default | What it does                                                                                                                                      |
-| ----------------------- | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `COOKIE_SECURE`         | No       | `false` | Set `true` when the app is served over HTTPS so the session cookie is marked `Secure`.                                                            |
-| `TRUST_PROXY`           | No       | `false` | Set `true` behind a reverse proxy so rate limits see each visitor's real IP, not the proxy's. Leave it `false` if clients reach the app directly. |
-| `ALLOW_SIGNUP`          | No       | `true`  | Set `false` to close sign-up once the first account exists.                                                                                       |
-| `VITE_OPERATOR_CONTACT` | No       | unset   | **Build-time.** Your contact details, shown on the in-app `/privacy` page. Rebuild the image after changing it.                                   |
+| Variable                | Required | Default | What it does                                                                                                                                                                                                                                                                                                                                                                          |
+| ----------------------- | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `COOKIE_SECURE`         | No       | `false` | Set `true` when the app is served over HTTPS so the session cookie is marked `Secure`.                                                                                                                                                                                                                                                                                                |
+| `TRUST_PROXY`           | No       | `false` | Set `true` behind a reverse proxy so rate limits see each visitor's real IP, not the proxy's. The app then trusts only the **rightmost** `X-Forwarded-For` entry, the one your proxy adds; everything to its left is client-supplied and ignored. Exactly one trusted proxy is supported, so do not chain proxies in front of it. Leave it `false` if clients reach the app directly. |
+| `ALLOW_SIGNUP`          | No       | `true`  | Set `false` to close sign-up once the first account exists.                                                                                                                                                                                                                                                                                                                           |
+| `VITE_OPERATOR_CONTACT` | No       | unset   | **Build-time.** Your contact details, shown on the in-app `/privacy` page. Rebuild the image after changing it.                                                                                                                                                                                                                                                                       |
 
 Login, sign-up and password-change requests are rate limited, and the Node server
 sets security headers itself.
@@ -182,7 +182,21 @@ variables are not in the compose file at all; add them to the `environment:`
 block yourself if you want them.
 
 `PORT` in that `.env` changes only the **host** side of the port mapping
-(`${PORT:-3000}:3000`). The container always listens on 3000.
+(`${BIND_ADDRESS:-127.0.0.1}:${PORT:-3000}:3000`). The container always listens on 3000.
+
+`BIND_ADDRESS` chooses which host interface the port is published on. It
+defaults to `127.0.0.1`, so out of the box only the machine running Docker can
+reach the app. To use it from other devices on your LAN, set:
+
+```bash
+echo 'BIND_ADDRESS=0.0.0.0' >> .env
+docker compose up -d
+```
+
+Both compose files also run the containers with `no-new-privileges`, every Linux
+capability dropped (nginx gets back only `NET_BIND_SERVICE`, `CHOWN`, `SETUID`
+and `SETGID`, which it needs to bind 80/443 and drop to its worker user), a
+memory limit (`MEM_LIMIT`, default `512m` for the app) and a process limit.
 
 ---
 
@@ -231,10 +245,12 @@ server's own limits. The security headers come from the app itself.
 
 Run the ordinary `docker-compose.yml` and point your proxy at port 3000. Set `COOKIE_SECURE=true` and `TRUST_PROXY=true`, and make
 sure your proxy overwrites `X-Forwarded-For` rather than appending to it. The
+app reads only the rightmost entry, and supports exactly one proxy hop; behind
+two (a CDN plus nginx, say) it would see the CDN's address, not the visitor's. The
 `limit_req` block in `nginx.prod.conf` is a useful extra layer.
 
-First, stop publishing the port to the world. If the proxy runs on the same
-host, bind the container to loopback in `docker-compose.yml`:
+If the proxy runs on the same host, keep the default loopback binding (leave
+`BIND_ADDRESS` unset), which publishes the container as:
 
 ```yaml
 ports:
@@ -339,12 +355,16 @@ Two things to know before you paste it in:
   attributes for positioning and animation.
 - `img-src` needs `data:` and `blob:`. Photos are stored as base64 `data:` URLs
   inside the record, not as files.
-- Receipt scanning and OCR load code from public CDNs at the moment they are
-  first used: `tesseract.js` fetches its worker, its wasm core and its language
-  data from `https://cdn.jsdelivr.net`. The app's own CSP already allows it; if you
-  set a CSP in your proxy as well, add that host to
-  `script-src`, `worker-src` and `connect-src`. If you do not, leave them out and
-  the rest of the app is unaffected.
+- Receipt scanning, OCR and QR scanning on browsers without a native barcode
+  detector load code from jsDelivr the first time they are used. The app's own
+  CSP allows exactly these paths and nothing else on that host; if you set a CSP
+  in your proxy as well, add the same ones (or leave them out, and the rest of
+  the app is unaffected):
+  - `script-src`: `https://cdn.jsdelivr.net/npm/tesseract.js@v6.0.1/dist/worker.min.js`
+    and `https://cdn.jsdelivr.net/npm/tesseract.js-core@v6.0.0/`
+  - `worker-src`: `blob:` and the same `worker.min.js`
+  - `connect-src`: `https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng/4.0.0_best_int/`
+    and `https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.3/dist/reader/`
 
 Load the app with the browser console open after changing the policy. A CSP that
 silently blocks a worker looks exactly like a feature that is broken.

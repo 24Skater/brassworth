@@ -239,7 +239,7 @@ describe('OIDC routes when not configured', () => {
 });
 
 describe('password login against a provider-only account', () => {
-  it('says the account uses an identity provider rather than "wrong password"', async () => {
+  it('answers exactly like a missing account, so SSO accounts cannot be enumerated', async () => {
     const { db, client } = createDatabase(':memory:');
     await migrate(client);
     const app = createApp({ db, oidc: null });
@@ -250,14 +250,41 @@ describe('password login against a provider-only account', () => {
       args: ['u1', 'sso@example.com', 'SSO User'],
     });
 
-    const res = await app.request('/api/auth/login', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: 'sso@example.com', password: 'anything long enough' }),
+    const attempt = (email: string) =>
+      app.request('/api/auth/login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email, password: 'anything long enough' }),
+      });
+
+    const sso = await attempt('sso@example.com');
+    const missing = await attempt('nobody@example.com');
+
+    expect(sso.status).toBe(401);
+    expect(missing.status).toBe(401);
+    const ssoBody = (await sso.json()) as { error?: string };
+    expect(ssoBody).toEqual(await missing.json());
+    expect(ssoBody.error).toBe('Email address or password is incorrect.');
+    expect(ssoBody.error).not.toMatch(/identity provider/i);
+  });
+
+  it('counts a password attempt on an SSO account toward the lockout', async () => {
+    const { db, client } = createDatabase(':memory:');
+    await migrate(client);
+    const app = createApp({ db, oidc: null });
+    await client.execute({
+      sql: 'INSERT INTO users (id, email, name, password_hash) VALUES (?, ?, ?, NULL)',
+      args: ['u1', 'sso@example.com', 'SSO User'],
     });
 
-    expect(res.status).toBe(401);
-    const body = (await res.json()) as { error?: string };
-    expect(body.error).toMatch(/identity provider/i);
-  });
+    const attempt = () =>
+      app.request('/api/auth/login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'sso@example.com', password: 'anything long enough' }),
+      });
+
+    for (let i = 0; i < 5; i++) expect((await attempt()).status).toBe(401);
+    expect((await attempt()).status).toBe(429);
+  }, 30_000);
 });
