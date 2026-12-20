@@ -21,6 +21,14 @@ services:
     image: brassworth:latest
     container_name: brassworth
     restart: unless-stopped
+    # Least privilege: the app runs as the unprivileged node user on port 3000,
+    # so it needs no Linux capabilities at all.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: ${MEM_LIMIT:-512m}
+    pids_limit: 200
     environment:
       NODE_ENV: production
       # Marks the session cookie Secure and turns on HSTS. nginx below serves
@@ -53,9 +61,23 @@ services:
       start_period: 10s
 
   nginx:
-    image: nginx:alpine
+    # nginx:alpine (1.31.11), pinned by digest; Dependabot proposes updates.
+    image: nginx:alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
     container_name: brassworth-nginx
     restart: unless-stopped
+    # The master process starts as root to bind 80/443 and then drops its
+    # workers to the nginx user; these four capabilities are all that needs.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+      - CHOWN
+      - SETUID
+      - SETGID
+    mem_limit: 128m
+    pids_limit: 100
     ports:
       - '80:80'
       - '443:443'

@@ -3,6 +3,7 @@ import { Badge } from '@/components/ui/badge';
 import { profileLabel } from '@/lib/gear';
 import type { GearProfile } from '@/types';
 import { ExternalLink } from 'lucide-react';
+import { safeHttpUrl } from '@/lib/safeUrl';
 
 interface GearProfilePanelProps {
   profile: GearProfile;
@@ -43,11 +44,13 @@ function CatalogueLink({ href, children }: CatalogueLinkProps) {
  * rather than more item fields.
  */
 export function GearProfilePanel({ profile }: GearProfilePanelProps) {
+  // Stored profiles can come from a backup or the server, not only the
+  // catalogue parser, so anything that is not http(s) is dropped here too.
   const links = [
-    profile.manualUrl ? { href: profile.manualUrl, label: 'Manual' } : null,
-    profile.partsUrl ? { href: profile.partsUrl, label: 'Parts' } : null,
-    profile.productUrl ? { href: profile.productUrl, label: 'Product page' } : null,
-  ].filter((link): link is { href: string; label: string } => link !== null);
+    { href: safeHttpUrl(profile.manualUrl), label: 'Manual' },
+    { href: safeHttpUrl(profile.partsUrl), label: 'Parts' },
+    { href: safeHttpUrl(profile.productUrl), label: 'Product page' },
+  ].filter((link): link is { href: string; label: string } => link.href !== undefined);
 
   return (
     <Card data-testid="gear-profile-panel">

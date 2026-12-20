@@ -27,6 +27,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Item, ItemCondition, PurchaseSource, Photo, Category, Location } from '@/types';
 import { ArrowLeft, ImagePlus, X } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { itemPath } from '@/lib/labels/itemUrl';
 
 export default function ItemForm() {
   const { id } = useParams();
@@ -210,7 +211,7 @@ export default function ItemForm() {
     // Editing returns to the item's own page, since that is where the edit
     // was launched from and where its history and value now live. Creating
     // still lands on the list — there is no single item to return to yet.
-    navigate(isEditing ? `/items/${itemId}` : '/items');
+    navigate(isEditing ? itemPath(itemId) : '/items');
   };
 
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -644,7 +645,7 @@ export default function ItemForm() {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => navigate(isEditing && id ? `/items/${id}` : '/items')}
+                  onClick={() => navigate(isEditing && id ? itemPath(id) : '/items')}
                 >
                   Cancel
                 </Button>

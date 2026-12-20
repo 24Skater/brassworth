@@ -52,7 +52,7 @@ misunderstood. Brassworth runs in two modes and they are not equivalent.
 | ----------------------------------------- | ------------------------------------------------ | ------------------------------------ |
 | Where data lives                          | Your browser                                     | SQLite on your server                |
 | Is the sign-in screen a security boundary | **No**                                           | Yes                                  |
-| Password storage                          | PBKDF2-SHA256, 100,000 iterations, per-user salt | scrypt at OWASP parameters           |
+| Password storage                          | PBKDF2-SHA256, 600,000 iterations, per-user salt | scrypt at OWASP parameters           |
 | Sign-in rate limiting                     | Yes, in the browser (clearable)                  | Yes, on the server (in memory)       |
 | Authorisation                             | Decided by the page                              | Checked on the server, every request |
 | Session                                   | Record in browser storage                        | Opaque token in an httpOnly cookie   |
@@ -75,9 +75,14 @@ architecture to be one.
 **Treat local-first mode as a single-user application on a machine you control.**
 
 Passwords are still hashed properly, and that is worth doing for a reason unrelated to
-this app: people reuse passwords. PBKDF2 at 100,000 iterations with a per-user salt
+this app: people reuse passwords. PBKDF2 at 600,000 iterations with a per-user salt
 protects the password itself against someone who reads browser storage. It does not
-protect the application.
+protect the application. Accounts hashed by older builds at 100,000 iterations still
+sign in, and are rehashed at 600,000 on their next successful sign-in.
+
+Link fields that come from stored data (gear profile manual, parts and product links,
+wishlist and price-watch URLs) are only rendered or restored from a backup when they
+are `http:` or `https:`; anything else, such as `javascript:` or `data:`, is dropped.
 
 ### Server mode enforces things
 
@@ -169,6 +174,12 @@ Stated plainly, because a security document that lists only strengths is marketi
   also set `TRUST_PROXY=true`. See [SELF_HOSTING.md](./docs/SELF_HOSTING.md).
 - Set `ALLOW_SIGNUP=false` once your account exists, if the instance is reachable from
   the internet.
+- The shipped compose files publish the app on `127.0.0.1` only (set `BIND_ADDRESS=0.0.0.0`
+  for LAN access), drop all Linux capabilities, set `no-new-privileges`, and cap memory
+  and process counts. Base images are pinned by digest.
+- The app's Content-Security-Policy allows exactly the jsDelivr package paths OCR and QR
+  scanning load (tesseract.js worker and core, English language data, the zxing-wasm
+  reader), not the whole CDN, and no remote images.
 - Keep the container updated, and take backups — see [BACKUP.md](./docs/BACKUP.md).
 - Do not expose an instance to the internet expecting it to be hardened against a
   determined attacker. It has not been audited.

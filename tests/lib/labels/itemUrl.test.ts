@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { itemUrl, parseItemUrl } from '@/lib/labels/itemUrl';
+import { itemPath, itemUrl, parseItemUrl } from '@/lib/labels/itemUrl';
 
 const ORIGIN = 'https://gear.example.com';
 
@@ -10,6 +10,34 @@ describe('itemUrl', () => {
 
   it('encodes an id that would otherwise change the path', () => {
     expect(itemUrl('a/b', ORIGIN)).toBe('https://gear.example.com/items/a%2Fb');
+  });
+});
+
+describe('itemPath', () => {
+  it('builds the in-app path for an item', () => {
+    expect(itemPath('abc123')).toBe('/items/abc123');
+  });
+
+  it('appends a sub-route after the encoded id', () => {
+    expect(itemPath('abc123', '/edit')).toBe('/items/abc123/edit');
+  });
+
+  it.each([
+    ['../../auth', '/items/..%2F..%2Fauth'],
+    ['a/b', '/items/a%2Fb'],
+    ['x?tab=1#frag', '/items/x%3Ftab%3D1%23frag'],
+    ['%2e%2e', '/items/%252e%252e'],
+  ])('keeps the hostile id %s inside one path segment', (id, expected) => {
+    const path = itemPath(id);
+    expect(path).toBe(expected);
+    // Resolved the way a router or browser would, it never leaves /items/.
+    expect(new URL(path, ORIGIN).pathname.startsWith('/items/')).toBe(true);
+    expect(new URL(path, ORIGIN).pathname.split('/')).toHaveLength(3);
+  });
+
+  it('round-trips through parseItemUrl', () => {
+    expect(parseItemUrl(`${ORIGIN}${itemPath('weird id/../x')}`, ORIGIN)).toBeNull();
+    expect(parseItemUrl(`${ORIGIN}${itemPath('plain-id')}`, ORIGIN)).toBe('plain-id');
   });
 });
 

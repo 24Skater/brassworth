@@ -55,7 +55,7 @@ import {
   UNDO_WINDOW_MS,
 } from '@/lib/undoableDelete';
 import { ScannerDialog } from '@/components/scan/ScannerDialog';
-import { parseItemUrl } from '@/lib/labels/itemUrl';
+import { itemPath, parseItemUrl } from '@/lib/labels/itemUrl';
 
 /**
  * The "leave it as it is" choice in the bulk edit dialog.
@@ -808,7 +808,7 @@ export default function Items() {
                     overdue={isOverdue(eventsByItem.get(item.id) ?? [])}
                     categoryName={getCategoryName(item.categoryId)}
                     locationName={getLocationName(item.locationId)}
-                    onView={() => navigate(`/items/${item.id}`)}
+                    onView={() => navigate(itemPath(item.id))}
                     onArchive={() =>
                       showArchived ? handleRestoreItem(item) : handleArchiveItem(item)
                     }
@@ -828,7 +828,7 @@ export default function Items() {
                     item={item}
                     categoryName={getCategoryName(item.categoryId)}
                     locationName={getLocationName(item.locationId)}
-                    onView={() => navigate(`/items/${item.id}`)}
+                    onView={() => navigate(itemPath(item.id))}
                     onArchive={() =>
                       showArchived ? handleRestoreItem(item) : handleArchiveItem(item)
                     }
@@ -845,7 +845,7 @@ export default function Items() {
                     key={item.id}
                     item={item}
                     categoryName={getCategoryName(item.categoryId)}
-                    onView={() => navigate(`/items/${item.id}`)}
+                    onView={() => navigate(itemPath(item.id))}
                     onArchive={() =>
                       showArchived ? handleRestoreItem(item) : handleArchiveItem(item)
                     }
@@ -860,7 +860,7 @@ export default function Items() {
                 items={filteredItems}
                 getCategoryName={getCategoryName}
                 getLocationName={getLocationName}
-                onView={(item) => navigate(`/items/${item.id}`)}
+                onView={(item) => navigate(itemPath(item.id))}
                 onArchive={(item) =>
                   showArchived ? handleRestoreItem(item) : handleArchiveItem(item)
                 }
@@ -1010,7 +1010,7 @@ export default function Items() {
             });
             return;
           }
-          navigate(`/items/${encodeURIComponent(id)}`);
+          navigate(itemPath(id));
         }}
       />
     </div>

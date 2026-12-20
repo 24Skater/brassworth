@@ -2,10 +2,51 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import {
   LocalStorageAuthProvider,
   LocalStorageRoleProvider,
+  PBKDF2_ITERATIONS,
 } from '@/lib/auth/providers/localStorage';
 import { parseReceiptText } from '@/lib/receipt/utils/textParser';
 
 const PASSWORD = 'correct horse battery staple';
+const SALT = '00112233445566778899aabbccddeeff';
+
+/** The PBKDF2-SHA256 hex digest the provider stores, computed independently. */
+async function pbkdf2Hex(password: string, saltHex: string, iterations: number): Promise<string> {
+  const salt = new Uint8Array((saltHex.match(/../g) ?? []).map((b) => parseInt(b, 16)));
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+    key,
+    256
+  );
+  return Array.from(new Uint8Array(bits), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function storedUsers(): Array<{ email: string; passwordHash: string; passwordSalt: string }> {
+  return JSON.parse(localStorage.getItem('brassworth_all_users') ?? '[]');
+}
+
+/** An account as an older build stored it: bare hex, 100,000 iterations. */
+async function seedLegacyUser(email: string): Promise<void> {
+  localStorage.setItem(
+    'brassworth_all_users',
+    JSON.stringify([
+      {
+        id: 'legacy-1',
+        email,
+        name: 'Legacy',
+        createdAt: '2024-01-01T00:00:00.000Z',
+        passwordHash: await pbkdf2Hex(PASSWORD, SALT, 100000),
+        passwordSalt: SALT,
+      },
+    ])
+  );
+}
 
 describe('LocalStorageAuthProvider', () => {
   let auth: LocalStorageAuthProvider;
@@ -86,6 +127,50 @@ describe('LocalStorageAuthProvider', () => {
     });
   });
 
+  describe('PBKDF2 iteration upgrade', () => {
+    it('still signs in an account hashed with the old 100,000 iterations', async () => {
+      await seedLegacyUser('legacy@example.com');
+
+      const { user, error } = await auth.login('legacy@example.com', PASSWORD);
+
+      expect(error).toBeUndefined();
+      expect(user?.email).toBe('legacy@example.com');
+    });
+
+    it('rehashes an old account at 600,000 iterations on a successful sign-in', async () => {
+      await seedLegacyUser('upgrade@example.com');
+
+      await auth.login('upgrade@example.com', PASSWORD);
+
+      const [stored] = storedUsers();
+      expect(stored.passwordHash).toMatch(/^600000\$[0-9a-f]{64}$/);
+      expect(stored.passwordSalt).not.toBe(SALT);
+      await auth.logout();
+      expect((await auth.login('upgrade@example.com', PASSWORD)).user?.email).toBe(
+        'upgrade@example.com'
+      );
+    });
+
+    it('rejects a wrong password against an old hash and leaves it untouched', async () => {
+      await seedLegacyUser('wrong@example.com');
+      const before = storedUsers()[0]?.passwordHash;
+
+      expect((await auth.login('wrong@example.com', 'not the password at all')).user).toBeNull();
+      expect(storedUsers()[0]?.passwordHash).toBe(before);
+    });
+
+    it('refuses a stored hash with a nonsense iteration count', async () => {
+      await seedLegacyUser('broken@example.com');
+      const users = storedUsers();
+      localStorage.setItem(
+        'brassworth_all_users',
+        JSON.stringify([{ ...users[0], passwordHash: `abc$${users[0]?.passwordHash}` }])
+      );
+
+      expect((await auth.login('broken@example.com', PASSWORD)).user).toBeNull();
+    });
+  });
+
   describe('signup', () => {
     it('creates an account and signs it in', async () => {
       const { user, error } = await auth.signup('new@example.com', PASSWORD, 'New User');
@@ -117,6 +202,17 @@ describe('LocalStorageAuthProvider', () => {
       expect(stored).not.toContain(PASSWORD);
       expect(stored).toContain('passwordHash');
       expect(stored).toContain('passwordSalt');
+    });
+
+    it('hashes new passwords with 600,000 PBKDF2 iterations and records the count', async () => {
+      await auth.signup('strong@example.com', PASSWORD, 'Strong');
+
+      const [stored] = storedUsers();
+      expect(PBKDF2_ITERATIONS).toBe(600000);
+      expect(stored.passwordHash).toMatch(/^600000\$[0-9a-f]{64}$/);
+      expect(stored.passwordHash.split('$')[1]).toBe(
+        await pbkdf2Hex(PASSWORD, stored.passwordSalt, 600000)
+      );
     });
 
     it('salts, so two accounts with the same password hash differently', async () => {

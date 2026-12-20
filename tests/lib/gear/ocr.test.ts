@@ -31,9 +31,13 @@ describe('TesseractDataPlateOcr', () => {
     recognize.mockResolvedValue({ data: { text: 'MODEL DCD791' } });
   });
 
-  it('loads the English language model', async () => {
+  it('loads the English language model from the pinned CDN paths the CSP allows', async () => {
     await new TesseractDataPlateOcr().read(plate(), []);
-    expect(createWorker).toHaveBeenCalledWith('eng');
+    expect(createWorker).toHaveBeenCalledWith('eng', 1, {
+      workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@v6.0.1/dist/worker.min.js',
+      corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@v6.0.0/',
+      langPath: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng/4.0.0_best_int',
+    });
   });
 
   it('parses the recognised text into plate fields', async () => {

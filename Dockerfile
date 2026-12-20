@@ -5,7 +5,8 @@
 # reverse proxy between two.
 
 # --- Build ---
-FROM node:22-alpine AS build
+# node:22-alpine, pinned by digest; Dependabot (docker ecosystem) proposes updates.
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS build
 
 WORKDIR /app
 
@@ -24,7 +25,8 @@ RUN npm run build
 RUN npm prune --omit=dev
 
 # --- Run ---
-FROM node:22-alpine AS runtime
+# node:22-alpine, pinned by digest; Dependabot (docker ecosystem) proposes updates.
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS runtime
 
 WORKDIR /app
 ENV NODE_ENV=production

@@ -40,6 +40,7 @@ import { useOrganization } from '@/contexts/OrganizationContext';
 import { usePermission } from '@/contexts/RolesContext';
 import { storage } from '@/lib/storage';
 import type { Item } from '@/types';
+import { itemPath } from '@/lib/labels/itemUrl';
 
 /** Dispatch on window to open the palette from anywhere, e.g. the nav button. */
 export const OPEN_COMMAND_PALETTE_EVENT = 'brassworth:open-command-palette';
@@ -189,7 +190,7 @@ export function CommandPalette() {
                 <CommandItem
                   key={item.id}
                   value={`item ${item.id} ${searchText(item)}`}
-                  onSelect={() => run(() => navigate(`/items/${item.id}`))}
+                  onSelect={() => run(() => navigate(itemPath(item.id)))}
                 >
                   <Package aria-hidden />
                   <span className="truncate">{item.name}</span>
