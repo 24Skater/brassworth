@@ -1,5 +1,10 @@
 import type { Session, User, UserRole } from '@/types';
-import type { AuthProviderInterface, RoleProviderInterface } from '../types';
+import type {
+  AuthProviderInterface,
+  LoginResult,
+  MfaLoginResult,
+  RoleProviderInterface,
+} from '../types';
 import { ApiError } from '@/lib/storage/providers/apiProvider';
 
 /**
@@ -48,16 +53,32 @@ export class ApiAuthProvider implements AuthProviderInterface {
     return (await response.json()) as T;
   }
 
-  async login(email: string, password: string): Promise<{ user: User | null; error?: string }> {
+  async login(email: string, password: string): Promise<LoginResult> {
     try {
-      const { user } = await this.request<{ user: User }>('/api/auth/login', {
+      const body = await this.request<{ user: User } | { mfaRequired: true; mfaToken: string }>(
+        '/api/auth/login',
+        { method: 'POST', body: JSON.stringify({ email, password }) }
+      );
+      if ('mfaToken' in body) return { user: null, mfaToken: body.mfaToken };
+      this.viewer = body.user;
+      return { user: body.user };
+    } catch (error) {
+      return { user: null, error: messageFor(error) };
+    }
+  }
+
+  async completeMfaLogin(mfaToken: string, code: string): Promise<MfaLoginResult> {
+    try {
+      const { user } = await this.request<{ user: User }>('/api/auth/login/mfa', {
         method: 'POST',
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ mfaToken, code }),
       });
       this.viewer = user;
       return { user };
     } catch (error) {
-      return { user: null, error: messageFor(error) };
+      // 401 and 429 mean the token is gone; 403 is a wrong code worth another try.
+      const restart = error instanceof ApiError && (error.status === 401 || error.status === 429);
+      return { user: null, error: messageFor(error), restart };
     }
   }
 

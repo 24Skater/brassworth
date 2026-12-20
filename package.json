@@ -52,7 +52,8 @@
     "icons": "node scripts/icons/appIcons.mjs",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
-    "reset-password": "tsx server/cli/resetPassword.ts"
+    "reset-password": "tsx server/cli/resetPassword.ts",
+    "reset-mfa": "tsx server/cli/resetMfa.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.1",

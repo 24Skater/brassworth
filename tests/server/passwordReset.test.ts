@@ -185,6 +185,23 @@ describe('POST /api/auth/reset', () => {
     expect(await again.json()).toEqual({ error: 'That reset link is invalid or has expired.' });
   });
 
+  it('is cancelled when the password is changed while signed in', async () => {
+    const { world, member } = await readyWorld();
+    await forgot(world, 'member@example.com');
+    const token = await linkToken(world);
+
+    const changed = await world.json(
+      '/api/auth/password',
+      'POST',
+      { currentPassword: PASSWORD, newPassword: NEW_PASSWORD },
+      member.cookie
+    );
+    expect(changed.status).toBe(200);
+
+    expect((await reset(world, token, 'an attacker chosen password')).status).toBe(400);
+    expect((await login(world, 'member@example.com', NEW_PASSWORD)).status).toBe(200);
+  });
+
   it('refuses an expired link', async () => {
     const { world, member } = await readyWorld();
     await forgot(world, 'member@example.com');

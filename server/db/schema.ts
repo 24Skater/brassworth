@@ -39,6 +39,13 @@ export const users = sqliteTable(
     mustChangePassword: integer('must_change_password', { mode: 'boolean' })
       .notNull()
       .default(false),
+    /** Authenticator secret, sealed with the secret box. Null means two-step sign-in is off. */
+    mfaSecretSealed: text('mfa_secret_sealed'),
+    /** A secret shown during setup, not yet confirmed with a code. */
+    mfaPendingSealed: text('mfa_pending_sealed'),
+    mfaEnabledAt: text('mfa_enabled_at'),
+    /** The last time step a code was accepted for, so a code cannot be used twice. */
+    mfaLastStep: integer('mfa_last_step'),
     ...timestamps,
   },
   (table) => ({
@@ -62,6 +69,22 @@ export const sessions = sqliteTable(
   },
   (table) => ({
     byUser: index('sessions_user_idx').on(table.userId),
+  })
+);
+
+/** Single-use recovery codes for two-step sign-in. Only a SHA-256 of each is kept. */
+export const mfaBackupCodes = sqliteTable(
+  'mfa_backup_codes',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    codeHash: text('code_hash').notNull(),
+    usedAt: text('used_at'),
+  },
+  (table) => ({
+    byUser: index('mfa_backup_codes_user_idx').on(table.userId),
   })
 );
 
@@ -457,6 +480,7 @@ export const passwordResetTokens = sqliteTable(
 export const schema = {
   users,
   sessions,
+  mfaBackupCodes,
   oidcAccounts,
   organizations,
   memberships,

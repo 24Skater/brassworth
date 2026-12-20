@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { User, UserRole } from '@/types';
 import { createAuthProvider } from '@/lib/auth';
+import { MfaSignInError } from '@/lib/auth/types';
 import { clearApiCache } from '@/lib/storage/apiCache';
 import { SESSION_EXPIRED_EVENT } from '@/lib/storage/providers/apiProvider';
 import { toast } from 'sonner';
@@ -18,7 +19,16 @@ const SESSION_CHECK_INTERVAL = 5 * 60 * 1000;
 
 interface AuthContextType {
   user: User | null;
-  login: (email: string, password: string, rememberMe?: boolean) => Promise<void>;
+  /** Resolves null when signed in, or with a token when an authenticator code is needed next. */
+  login: (
+    email: string,
+    password: string,
+    rememberMe?: boolean
+  ) => Promise<{ mfaToken: string } | null>;
+  /** The code step of sign-in. Throws MfaSignInError. */
+  completeMfaLogin: (mfaToken: string, code: string) => Promise<void>;
+  /** Re-read the signed-in user from the provider, after a change made elsewhere (two-step settings). */
+  reloadUser: () => Promise<void>;
   signup: (email: string, password: string, name: string) => Promise<void>;
   logout: () => void;
   isLoading: boolean;
@@ -119,11 +129,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // outlive the person who filled it.
     await clearApiCache();
     const result = await authProvider.login(email, password, rememberMe);
-    if (result.error) {
+    if (result.error !== undefined) {
       throw new Error(result.error);
+    }
+    if (result.mfaToken !== undefined) return { mfaToken: result.mfaToken };
+    setUser(result.user);
+    setIsSessionExpired(false);
+    return null;
+  };
+
+  const completeMfaLogin = async (mfaToken: string, code: string) => {
+    const result = await authProvider.completeMfaLogin(mfaToken, code);
+    if (!result.user) {
+      throw new MfaSignInError(result.error ?? 'Could not sign in.', result.restart === true);
     }
     setUser(result.user);
     setIsSessionExpired(false);
+  };
+
+  const reloadUser = async () => {
+    const isValid = await authProvider.validateSession();
+    setUser(isValid ? authProvider.getCurrentUser() : null);
   };
 
   const logout = () => {
@@ -201,6 +227,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         login,
+        completeMfaLogin,
+        reloadUser,
         signup,
         logout,
         isLoading,
