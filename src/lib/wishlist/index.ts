@@ -208,3 +208,22 @@ export const PRIORITY_LABELS: Record<WishlistPriority, string> = {
   MEDIUM: 'Medium',
   LOW: 'Low',
 };
+
+/**
+ * A pasted shop link as the server will accept it: http(s) only. A bare
+ * "shop.example/drill" gets https:// in front, because that is how people paste.
+ * Empty input is undefined; anything else that is not a web address is null.
+ */
+export function normalizeWebUrl(input: string): string | undefined | null {
+  const raw = input.trim();
+  if (!raw) return undefined;
+
+  // javascript:/data: gain https:// too and then fail the protocol check or parse.
+  const withScheme = raw.includes('://') ? raw : `https://${raw}`;
+  try {
+    const url = new URL(withScheme);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : null;
+  } catch {
+    return null;
+  }
+}

@@ -32,6 +32,7 @@ import {
   progressFor,
   readyToBuy,
   sortEntries,
+  normalizeWebUrl,
   wishlistTotals,
 } from '@/lib/wishlist';
 import { alertsFor, groupObservations, priceStats, trend } from '@/lib/prices';
@@ -137,6 +138,12 @@ export default function Wishlist() {
       return;
     }
 
+    const url = normalizeWebUrl(form.url);
+    if (url === null) {
+      toast.error('Enter a web address starting with https://, or leave it blank.');
+      return;
+    }
+
     await storage.createWishlistEntry({
       organizationId: currentOrg.id,
       name: form.name.trim(),
@@ -144,7 +151,7 @@ export default function Wishlist() {
       model: form.model.trim() || undefined,
       targetPrice: target,
       priority: form.priority,
-      url: form.url.trim() || undefined,
+      url,
       notes: form.notes.trim() || undefined,
     });
 

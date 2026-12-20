@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  normalizeWebUrl,
   buildPurchase,
   contributionsFor,
   groupContributions,
@@ -300,5 +301,40 @@ describe('buildPurchase', () => {
   it('omits the source from the note when there was no link', () => {
     const { event } = buildPurchase(entry({ name: 'Plain' }), 10, '2024-06-01T00:00:00.000Z');
     expect(event.note).toBe('Bought from the wishlist');
+  });
+});
+
+describe('normalizeWebUrl', () => {
+  it('treats blank input as no link', () => {
+    expect(normalizeWebUrl('')).toBeUndefined();
+    expect(normalizeWebUrl('   ')).toBeUndefined();
+  });
+
+  it('adds https:// to a pasted bare address', () => {
+    expect(normalizeWebUrl('shop.example/drill')).toBe('https://shop.example/drill');
+    expect(normalizeWebUrl(' shop.example:8080/x ')).toBe('https://shop.example:8080/x');
+  });
+
+  it('keeps http and https links', () => {
+    expect(normalizeWebUrl('https://shop.example/a?b=1')).toBe('https://shop.example/a?b=1');
+    expect(normalizeWebUrl('http://shop.example/')).toBe('http://shop.example/');
+  });
+
+  it('never returns a script, data or file link', () => {
+    for (const bad of [
+      'javascript:alert(1)',
+      'JAVASCRIPT:alert(document.cookie)',
+      'data:text/html,<script>alert(1)</script>',
+      'ftp://shop.example/file',
+      'file:///etc/passwd',
+    ]) {
+      const result = normalizeWebUrl(bad);
+      if (result !== null) expect(result).toMatch(/^https:\/\//);
+    }
+  });
+
+  it('refuses input that is not an address at all', () => {
+    expect(normalizeWebUrl('https://')).toBeNull();
+    expect(normalizeWebUrl('not a url with spaces://')).toBeNull();
   });
 });
