@@ -424,6 +424,60 @@ changing `OIDC_ISSUER` needs a restart.
 
 ---
 
+## Two-step sign-in
+
+Anyone with a password on a server install can add a second step to signing in:
+a six-digit code from an authenticator app on their phone. It is optional, and
+each person turns it on for themselves under **Settings → Account → Two-step
+sign-in**. Nothing forces it on.
+
+It is the standard time-based code (TOTP, RFC 6238: SHA-1, six digits, a new
+code every 30 seconds), so any authenticator app works: Google Authenticator,
+Microsoft Authenticator, 1Password, Bitwarden, Authy and the rest. Setting it up
+shows a QR code to scan and the same key as text for typing in, then asks for a
+code and the current password to confirm.
+
+- **Backup codes.** Turning it on shows ten single-use backup codes, once, with
+  Copy and Download buttons. Each signs in once in place of an app code. New
+  codes can be made at any time from the same card, which retires the old set.
+  Only a hash of each is stored.
+- **Single sign-on accounts** do not see the card. Their identity provider owns
+  their second factor.
+- **Signing in** asks for the password first, then the code. Five wrong codes
+  end that attempt and hold the account's code step for 15 minutes.
+- **A code works once.** A code already used to sign in cannot be used again,
+  even within its 30 seconds.
+- **The phone's clock matters.** Codes one step either side of the server's
+  time are accepted; beyond that, set the phone (and the server) to automatic
+  time.
+
+### Lost phone and lost backup codes
+
+As the operator, turn it off for them on the server:
+
+```bash
+docker exec brassworth npm run reset-mfa -- someone@example.com
+```
+
+It deletes their authenticator secret and backup codes and signs them out
+everywhere. They then sign in with their password alone and can set it up again.
+Resetting a password with `reset-password` does **not** turn two-step sign-in
+off, so a reset password still needs the code; run both if both are lost.
+
+### Where the secret is kept
+
+Each authenticator secret is encrypted (AES-256-GCM) before it is written to the
+database. The key comes from `APP_SECRET` when it is set (at least 32
+characters). Otherwise the server creates a random key once, in `secret.key`
+beside the database in the data volume.
+
+Be honest with yourself about what that file protects: `secret.key` sits in the
+same volume as the database, so it travels with every backup of that volume. It
+keeps the secrets safe in a copy of the database file taken on its own, not in a
+copy of the whole volume. To keep the key elsewhere, set `APP_SECRET` from your
+secret store. Either way, keep the key: without it, everyone with two-step
+sign-in on needs a `reset-mfa`.
+
 ## Health checks and logs
 
 | Command                                                       | What it tells you                             |
@@ -578,6 +632,10 @@ replaced by a "Choose a new password" screen, and the server refuses everything
 except changing it or signing out, until they pick a different password. It refuses accounts that sign in through your identity
 provider, which have no password. Use the container name from `docker ps` if
 yours is not `brassworth`.
+
+A reset password does not switch off [two-step sign-in](#two-step-sign-in). For
+someone who has also lost their authenticator app and backup codes, run
+`npm run reset-mfa` the same way.
 
 This is a command rather than a button on purpose: property admins cannot reset
 each other's passwords over the web, so one property's admin can never take over

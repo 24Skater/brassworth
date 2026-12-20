@@ -106,6 +106,8 @@ module, and easy self-hosting is the point.
 | POST   | `/api/auth/logout` | none required | End the session named by the cookie   |
 | GET    | `/api/auth/me`     | session       | Who the caller is                     |
 
+The two-step sign-in routes are in [Two-step sign-in](#two-step-sign-in).
+
 **POST `/api/auth/signup`** takes `{ email, name, password }`. Returns `201` with
 `{ "user": { "id", "email", "name" } }` and a `Set-Cookie`. Returns `400` if the body fails
 validation, `409` if the address is already registered. Addresses are lowercased and trimmed
@@ -115,18 +117,72 @@ before comparison, so `DUPE@Example.com` collides with `dupe@example.com`.
 and a `Set-Cookie`. Returns `400` on a malformed body and `401` otherwise. A password is
 verified even when no account matched, against a cached placeholder hash, so a missing account
 and a wrong password take the same time and give the same message: `Email address or password
-is incorrect.` The one exception is an account with a null `password_hash`, which gets
+is incorrect.`
+
+For an account with two-step sign-in on, a correct password does **not** start a session.
+The response is `200` with `{ "mfaRequired": true, "mfaToken": "..." }` and no `Set-Cookie`;
+finish with `POST /api/auth/login/mfa`. The per-email and per-IP limits on the password step
+are unchanged: a correct password still clears that email's failure count. The one exception is an account with a null `password_hash`, which gets
 `This account signs in through your identity provider.` -- a distinguishable answer, but one
 that beats an incorrect-password error the person could never satisfy.
 
 **POST `/api/auth/logout`** always returns `200` with `{ "ok": true }` and a cleared cookie,
 whether or not there was a session to delete.
 
-**GET `/api/auth/me`** returns `200` with `{ "user": { "id", "email", "name" } }`, or `401`
+**GET `/api/auth/me`** returns `200` with
+`{ "user": { "id", "email", "name", "mustChangePassword", "hasPassword", "mfaEnabled" } }`, or `401`
 with `{ "error": "Not signed in." }`. A forged or unknown cookie value is simply not a session
 and yields the same `401`.
 
 There is **no rate limiting** on `/api/auth/login`. See [Known gaps](#known-gaps).
+
+### Two-step sign-in
+
+Authenticator-app codes (TOTP: SHA-1, six digits, 30-second steps, one step of drift either way).
+Optional per account. Accounts with no password (single sign-on only) get `400` from every
+settings route; their identity provider owns their second factor. A code accepted once is
+refused afterwards, even inside its 30 seconds.
+
+| Method | Path                         | Auth          | Purpose                                              |
+| ------ | ---------------------------- | ------------- | ---------------------------------------------------- |
+| POST   | `/api/auth/mfa/setup`        | session       | Start setup: a new secret, pending until confirmed   |
+| POST   | `/api/auth/mfa/enable`       | session       | Confirm with password and code; returns backup codes |
+| POST   | `/api/auth/mfa/disable`      | session       | Turn off, with password and a code                   |
+| POST   | `/api/auth/mfa/backup-codes` | session       | Replace the backup codes, with password and a code   |
+| POST   | `/api/auth/login/mfa`        | sign-in token | The code step of signing in                          |
+
+**POST `/api/auth/mfa/setup`** takes `{}`. Returns `200` with `{ "secret", "otpauthUrl" }`: the
+base32 key and an `otpauth://totp/Brassworth:{email}?secret=...&issuer=Brassworth&algorithm=SHA1&digits=6&period=30`
+link for a QR code. The secret is stored encrypted and is not active until enabled; it is never
+returned again. `409` when two-step sign-in is already on.
+
+**POST `/api/auth/mfa/enable`** takes `{ "password", "code" }`, the code from the pending secret.
+Returns `200` with `{ "backupCodes": [ten codes] }`, shown once. `403` for a wrong password
+(`Your password is incorrect.`) or code (`That code is not right.`), `400` when there is no
+pending setup.
+
+**POST `/api/auth/mfa/disable`** and **POST `/api/auth/mfa/backup-codes`** take
+`{ "password", "code" }`, where the code is a current app code or an unused backup code. Disable
+returns `{ "ok": true }` and deletes the secret and backup codes; backup-codes returns
+`{ "backupCodes": [...] }` and retires the old set. `403` for a wrong password or code, `400`
+when two-step sign-in is off.
+
+Wrong passwords and wrong codes on these four routes share the account's password-change budget:
+five per 15 minutes, then `429`.
+
+**POST `/api/auth/login/mfa`** takes `{ "mfaToken", "code" }`, where the code is an app code or a
+backup code (any case, spaces and the dash optional). On success it returns exactly what a
+password-only login returns: `200`, the user, and a `Set-Cookie`. Otherwise:
+
+| Status | Body                                                    | Meaning                                     |
+| ------ | ------------------------------------------------------- | ------------------------------------------- |
+| `403`  | `{ "error": "That code is not right." }`                | Try another code with the same token        |
+| `401`  | `{ "error": "...", "code": "mfa_restart" }`             | Token unknown, used or older than 5 minutes |
+| `429`  | `{ "error": "Too many attempts..." }` and `Retry-After` | Token burned; start again with the password |
+
+The token is single-purpose, lives five minutes in server memory, and is gone after one
+successful use. Five wrong codes for an account in 15 minutes burn it and block that account's
+code step for the rest of the window; twenty per IP do the same across accounts.
 
 ---
 
