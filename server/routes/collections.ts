@@ -27,8 +27,58 @@ import type { Permission } from '../auth/access';
 
 const optionalString = z.string().max(2000).optional().nullable();
 
+/** Ids become client routes (/items/:id), so path syntax like `../` is refused. */
+export const RECORD_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const recordId = z.string().regex(RECORD_ID).optional();
+
+/** Rendered as links a user clicks: `javascript:` and `data:` are script and spoofing. */
+const webUrl = z
+  .string()
+  .max(2000)
+  .refine(
+    (value) => value === '' || (URL.canParse(value) && /^https?:$/.test(new URL(value).protocol))
+  )
+  .optional()
+  .nullable();
+
+// Exactly what FileReader.readAsDataURL yields for the app's uploads; no remote URLs (tracking).
+const IMAGE_TYPES = 'png|jpeg|webp|gif|avif|heic|heif|bmp';
+const photoDataUrl = new RegExp(`^data:image/(${IMAGE_TYPES});base64,`);
+const documentDataUrl = new RegExp(`^data:(image/(${IMAGE_TYPES})|application/pdf);base64,`);
+
+/** Largest whole-collection PUT; far above any real collection, well below a DoS. */
+export const MAX_REPLACE_ROWS = 10_000;
+
+/**
+ * The update form of a create schema: every field optional, id dropped, and
+ * defaults removed — zod 4 applies defaults inside `.partial()`, which would
+ * silently reset e.g. `condition` to GOOD on every rename.
+ */
+function patchOf(schema: z.ZodObject) {
+  const { id: _id, ...shape } = schema.shape;
+  return z.object(
+    Object.fromEntries(
+      Object.entries(shape).map(([key, field]) => [
+        key,
+        (field instanceof z.ZodDefault
+          ? (field.removeDefault() as z.ZodType)
+          : (field as z.ZodType)
+        ).optional(),
+      ])
+    )
+  );
+}
+
+/** A SQLite constraint (foreign key, unique, not null) failure: the client's fault, a 400. */
+export function isConstraintError(error: unknown): boolean {
+  for (let e = error; e && typeof e === 'object'; e = (e as { cause?: unknown }).cause) {
+    if (String((e as { code?: unknown }).code).startsWith('SQLITE_CONSTRAINT')) return true;
+  }
+  return false;
+}
+
 const itemSchema = z.object({
-  id: z.string().min(1).optional(),
+  id: recordId,
   name: z.string().trim().min(1).max(300),
   description: optionalString,
   categoryId: optionalString,
@@ -59,7 +109,7 @@ const itemSchema = z.object({
 });
 
 const itemEventSchema = z.object({
-  id: z.string().min(1).optional(),
+  id: recordId,
   itemId: z.string().min(1),
   type: z.enum([
     'ACQUIRED',
@@ -84,42 +134,42 @@ const itemEventSchema = z.object({
 });
 
 const locationSchema = z.object({
-  id: z.string().min(1).optional(),
+  id: recordId,
   name: z.string().trim().min(1).max(200),
   parentLocationId: optionalString,
   notes: optionalString,
 });
 
 const categorySchema = z.object({
-  id: z.string().min(1).optional(),
+  id: recordId,
   name: z.string().trim().min(1).max(200),
   description: optionalString,
 });
 
 const tagSchema = z.object({
-  id: z.string().min(1).optional(),
+  id: recordId,
   name: z.string().trim().min(1).max(120),
 });
 
 const photoSchema = z.object({
-  id: z.string().min(1).optional(),
+  id: recordId,
   itemId: z.string().min(1),
-  fileUrl: z.string().min(1),
+  fileUrl: z.string().regex(photoDataUrl),
   caption: optionalString,
   takenAt: z.string().min(1),
 });
 
 const documentSchema = z.object({
-  id: z.string().min(1).optional(),
+  id: recordId,
   itemId: optionalString,
   type: z.enum(['RECEIPT', 'WARRANTY', 'APPRAISAL', 'INSURANCE_POLICY', 'OTHER']).default('OTHER'),
   fileName: z.string().min(1).max(500),
-  fileUrl: z.string().min(1),
+  fileUrl: z.string().regex(documentDataUrl),
   uploadedAt: z.string().min(1),
 });
 
 const wishlistSchema = z.object({
-  id: z.string().min(1).optional(),
+  id: recordId,
   name: z.string().trim().min(1).max(300),
   brand: optionalString,
   model: optionalString,
@@ -127,7 +177,7 @@ const wishlistSchema = z.object({
   targetPrice: z.number().nonnegative().optional().nullable(),
   priority: z.enum(['LOW', 'MEDIUM', 'HIGH']).default('MEDIUM'),
   notes: optionalString,
-  url: optionalString,
+  url: webUrl,
   purchasedItemId: optionalString,
   purchasedAt: optionalString,
   createdAt: z.string().optional(),
@@ -135,7 +185,7 @@ const wishlistSchema = z.object({
 });
 
 const savingsSchema = z.object({
-  id: z.string().min(1).optional(),
+  id: recordId,
   wishlistEntryId: z.string().min(1),
   // Negative is a withdrawal, so this is deliberately not nonnegative.
   amount: z.number().finite(),
@@ -145,19 +195,19 @@ const savingsSchema = z.object({
 });
 
 const priceSchema = z.object({
-  id: z.string().min(1).optional(),
+  id: recordId,
   wishlistEntryId: z.string().min(1),
   amount: z.number().nonnegative(),
   currency: optionalString,
   observedAt: z.string().min(1),
   source: z.enum(['MANUAL', 'FEED']).default('MANUAL'),
-  url: optionalString,
+  url: webUrl,
   note: optionalString,
   createdAt: z.string().optional(),
 });
 
 const userRoleSchema = z.object({
-  id: z.string().min(1).optional(),
+  id: recordId,
   userId: z.string().min(1),
   role: z.enum(['ADMIN', 'MANAGER', 'CONTRIBUTOR', 'VIEWER']),
 });
@@ -179,23 +229,30 @@ const gearSpecSchema = z.object({
   unit: z.string().trim().max(20).optional(),
 });
 
-const gearProfileSchema = z
-  .object({
-    id: z.string().min(1).optional(),
-    brand: z.string().trim().min(1).max(120),
-    model: z.string().trim().min(1).max(120),
-    productType: z.string().trim().max(120).optional().nullable(),
-    specs: z.union([z.array(gearSpecSchema).max(80), z.string()]).optional(),
-    manualUrl: optionalString,
-    partsUrl: optionalString,
-    productUrl: optionalString,
-    createdAt: z.string().optional(),
-    updatedAt: z.string().optional(),
-  })
-  .transform((profile) => ({
-    ...profile,
-    specs: typeof profile.specs === 'string' ? profile.specs : JSON.stringify(profile.specs ?? []),
-  }));
+const gearProfileFields = z.object({
+  id: recordId,
+  brand: z.string().trim().min(1).max(120),
+  model: z.string().trim().min(1).max(120),
+  productType: z.string().trim().max(120).optional().nullable(),
+  specs: z.union([z.array(gearSpecSchema).max(80), z.string()]).optional(),
+  manualUrl: webUrl,
+  partsUrl: webUrl,
+  productUrl: webUrl,
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional(),
+});
+
+const serialiseSpecs = (specs: unknown) =>
+  typeof specs === 'string' ? specs : JSON.stringify(specs ?? []);
+
+const gearProfileSchema = gearProfileFields.transform((profile) => ({
+  ...profile,
+  specs: serialiseSpecs(profile.specs),
+}));
+
+const gearProfilePatch = patchOf(gearProfileFields).transform((changes) =>
+  changes.specs === undefined ? changes : { ...changes, specs: serialiseSpecs(changes.specs) }
+);
 
 export interface CollectionSpec {
   table:
@@ -212,6 +269,8 @@ export interface CollectionSpec {
     | typeof priceObservations
     | typeof gearProfiles;
   schema: z.ZodType<Record<string, unknown>>;
+  /** Validates PATCH bodies: all fields optional, no id, no defaults. */
+  patch: z.ZodType<Record<string, unknown>>;
   /** Permission needed to read. */
   read: Permission;
   /** Permission needed to create, update, replace or delete. */
@@ -219,60 +278,87 @@ export interface CollectionSpec {
 }
 
 export const COLLECTIONS = {
-  items: { table: items, schema: itemSchema, read: 'canViewItems', write: 'canAddItems' },
+  items: {
+    table: items,
+    schema: itemSchema,
+    patch: patchOf(itemSchema),
+    read: 'canViewItems',
+    write: 'canAddItems',
+  },
   'item-events': {
     table: itemEvents,
     schema: itemEventSchema,
+    patch: patchOf(itemEventSchema),
     read: 'canViewItems',
     write: 'canAddItems',
   },
   locations: {
     table: locations,
     schema: locationSchema,
+    patch: patchOf(locationSchema),
     read: 'canViewItems',
     write: 'canManageLocations',
   },
   categories: {
     table: categories,
     schema: categorySchema,
+    patch: patchOf(categorySchema),
     read: 'canViewItems',
     write: 'canManageCategories',
   },
-  tags: { table: tags, schema: tagSchema, read: 'canViewItems', write: 'canManageCategories' },
-  photos: { table: photos, schema: photoSchema, read: 'canViewItems', write: 'canEditItems' },
+  tags: {
+    table: tags,
+    schema: tagSchema,
+    patch: patchOf(tagSchema),
+    read: 'canViewItems',
+    write: 'canManageCategories',
+  },
+  photos: {
+    table: photos,
+    schema: photoSchema,
+    patch: patchOf(photoSchema),
+    read: 'canViewItems',
+    write: 'canEditItems',
+  },
   documents: {
     table: documents,
     schema: documentSchema,
+    patch: patchOf(documentSchema),
     read: 'canViewItems',
     write: 'canEditItems',
   },
   wishlist: {
     table: wishlistEntries,
     schema: wishlistSchema,
+    patch: patchOf(wishlistSchema),
     read: 'canViewItems',
     write: 'canAddItems',
   },
   savings: {
     table: savingsContributions,
     schema: savingsSchema,
+    patch: patchOf(savingsSchema),
     read: 'canViewItems',
     write: 'canAddItems',
   },
   prices: {
     table: priceObservations,
     schema: priceSchema,
+    patch: patchOf(priceSchema),
     read: 'canViewItems',
     write: 'canAddItems',
   },
   'gear-profiles': {
     table: gearProfiles,
     schema: gearProfileSchema,
+    patch: gearProfilePatch,
     read: 'canViewItems',
     write: 'canAddItems',
   },
   'user-roles': {
     table: userRoles,
     schema: userRoleSchema,
+    patch: patchOf(userRoleSchema),
     read: 'canViewItems',
     write: 'canManageUsers',
   },

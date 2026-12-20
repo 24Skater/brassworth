@@ -21,7 +21,12 @@ import {
   SESSION_TTL_HOURS,
 } from './auth/session';
 import { AccessError, isRole, requireOrgAccess, type Role } from './auth/access';
-import { COLLECTIONS, isCollection } from './routes/collections';
+import {
+  COLLECTIONS,
+  MAX_REPLACE_ROWS,
+  isCollection,
+  isConstraintError,
+} from './routes/collections';
 import { catalogueSourceFrom, fetchCatalogue } from './gear/catalogueSource';
 import {
   LoginAttemptStore,
@@ -837,10 +842,15 @@ export function createApp({
     const id = typeof parsed.data.id === 'string' ? parsed.data.id : randomUUID();
 
     // organizationId comes from the verified path, never the body.
-    await db
-      .insert(spec.table)
-      .values({ ...parsed.data, id, organizationId: orgId } as never)
-      .onConflictDoNothing();
+    try {
+      await db
+        .insert(spec.table)
+        .values({ ...parsed.data, id, organizationId: orgId } as never)
+        .onConflictDoNothing();
+    } catch (error) {
+      if (isConstraintError(error)) return c.json({ error: 'That record is not valid.' }, 400);
+      throw error;
+    }
 
     const [row] = await db
       .select()
@@ -856,18 +866,21 @@ export function createApp({
     const orgId = c.req.param('orgId');
     await requireOrgAccess(lookupRole, c.get('viewer')?.id, orgId, spec.write);
 
-    const body = await c.req.json().catch(() => null);
-    if (!body || typeof body !== 'object')
+    // The patch schema has no id or organizationId and strips unknown keys: one
+    // would move a record, the other would move it into somebody else's property.
+    const parsed = spec.patch.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success || Object.keys(parsed.data).length === 0)
       return c.json({ error: 'That update is not valid.' }, 400);
 
-    // id and organizationId are never taken from an update body: one would move
-    // a record, the other would move it into somebody else's property.
-    const { id: _id, organizationId: _org, ...changes } = body as Record<string, unknown>;
-
-    await db
-      .update(spec.table)
-      .set(changes as never)
-      .where(and(eq(spec.table.id, c.req.param('id')), eq(spec.table.organizationId, orgId)));
+    try {
+      await db
+        .update(spec.table)
+        .set(parsed.data as never)
+        .where(and(eq(spec.table.id, c.req.param('id')), eq(spec.table.organizationId, orgId)));
+    } catch (error) {
+      if (isConstraintError(error)) return c.json({ error: 'That update is not valid.' }, 400);
+      throw error;
+    }
 
     const [row] = await db
       .select()
@@ -898,19 +911,30 @@ export function createApp({
     await requireOrgAccess(lookupRole, c.get('viewer')?.id, orgId, spec.write);
 
     const body = await c.req.json().catch(() => null);
-    const parsed = z.array(spec.schema).safeParse((body as { rows?: unknown })?.rows);
+    const rows = (body as { rows?: unknown })?.rows;
+    if (Array.isArray(rows) && rows.length > MAX_REPLACE_ROWS)
+      return c.json({ error: `At most ${MAX_REPLACE_ROWS} records can be replaced at once.` }, 413);
+    const parsed = z.array(spec.schema).safeParse(rows);
     if (!parsed.success) return c.json({ error: 'Those records are not valid.' }, 400);
 
-    // Scoped delete then insert: only this organisation's rows are touched.
-    await db.delete(spec.table).where(eq(spec.table.organizationId, orgId));
-    if (parsed.data.length > 0) {
-      await db.insert(spec.table).values(
-        parsed.data.map((row) => ({
-          ...row,
-          id: typeof row.id === 'string' ? row.id : randomUUID(),
-          organizationId: orgId,
-        })) as never
-      );
+    const values = parsed.data.map((row) => ({
+      ...row,
+      id: typeof row.id === 'string' ? row.id : randomUUID(),
+      organizationId: orgId,
+    }));
+
+    // Scoped delete then insert, all or nothing: a failed insert must not leave
+    // the collection empty. Chunked to stay under SQLite's bound-variable limit.
+    try {
+      await db.transaction(async (tx) => {
+        await tx.delete(spec.table).where(eq(spec.table.organizationId, orgId));
+        for (let start = 0; start < values.length; start += 200) {
+          await tx.insert(spec.table).values(values.slice(start, start + 200) as never);
+        }
+      });
+    } catch (error) {
+      if (isConstraintError(error)) return c.json({ error: 'Those records are not valid.' }, 400);
+      throw error;
     }
 
     return c.json({ ok: true, count: parsed.data.length });
