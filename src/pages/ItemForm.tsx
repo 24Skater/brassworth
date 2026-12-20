@@ -177,6 +177,7 @@ export default function ItemForm() {
         serialNumber: formData.serialNumber,
         gearProfileId: formData.gearProfileId,
         purchaseDate: formData.purchaseDate,
+        warrantyUntil: formData.warrantyUntil,
         purchasePrice: formData.purchasePrice,
         currentEstimatedValue: formData.currentEstimatedValue,
         depreciationMethod: formData.depreciationMethod,
@@ -528,6 +529,22 @@ export default function ItemForm() {
                     }
                   />
                 </div>
+              </div>
+
+              <div>
+                <Label htmlFor="warrantyUntil">Warranty Until</Label>
+                <Input
+                  id="warrantyUntil"
+                  type="date"
+                  aria-describedby="warrantyUntilHint"
+                  value={formData.warrantyUntil ?? ''}
+                  onChange={(e) =>
+                    setFormData({ ...formData, warrantyUntil: e.target.value || undefined })
+                  }
+                />
+                <p id="warrantyUntilHint" className="text-sm text-muted-foreground mt-1">
+                  The last day the warranty covers it. Leave blank if there is none.
+                </p>
               </div>
 
               <div>

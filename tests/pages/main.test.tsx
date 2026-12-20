@@ -80,17 +80,29 @@ describe('Dashboard', () => {
 
     renderPage(<Dashboard />);
 
-    const overdue = await screen.findByTestId('overdue-card');
+    const overdue = await screen.findByTestId('attention-card');
     expect(overdue).toHaveTextContent('Nail Gun');
     expect(overdue).toHaveTextContent('Chris');
   });
 
-  it('hides the overdue card when nothing is late', async () => {
+  it('lists a warranty about to end', async () => {
+    const soon = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    await storage.setItems([item('a', { name: 'Table Saw', warrantyUntil: soon })]);
+
+    renderPage(<Dashboard />);
+
+    const card = await screen.findByTestId('attention-card');
+    expect(card).toHaveTextContent('Table Saw');
+    expect(card).toHaveTextContent('Warranty ending');
+    expect(within(card).getByRole('button', { name: 'Table Saw' })).toBeInTheDocument();
+  });
+
+  it('hides the needs-attention card when nothing is late', async () => {
     await storage.setItems([item('a')]);
     renderPage(<Dashboard />);
 
     await waitFor(() => {
-      expect(screen.queryByTestId('overdue-card')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('attention-card')).not.toBeInTheDocument();
     });
   });
 });
@@ -350,7 +362,7 @@ describe('Settings', () => {
     await user.click(await screen.findByRole('tab', { name: /data/i }));
 
     expect(await screen.findByRole('button', { name: /download backup/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /export to excel/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /export to csv/i })).toBeInTheDocument();
   });
 
   it('warns that data lives only in this browser', async () => {

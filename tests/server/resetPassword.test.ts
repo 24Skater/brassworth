@@ -95,7 +95,7 @@ describe('operator password reset', () => {
       user: { mustChangePassword: boolean };
     };
     expect(me.user.mustChangePassword).toBe(false);
-  });
+  }, 20_000); // five scrypt hashes: near the 5 s default on a loaded machine
 
   it('does not hold up an ordinary account', async () => {
     const signup = await post('/api/auth/signup', {

@@ -14,9 +14,9 @@ vi.mock('react-router-dom', async (importOriginal) => {
   return { ...actual, useNavigate: () => navigate };
 });
 
-vi.mock('xlsx', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('xlsx')>();
-  return { ...actual, writeFile: vi.fn() };
+vi.mock('@/lib/csv', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/csv')>();
+  return { ...actual, downloadCsv: vi.fn() };
 });
 
 function makeItem(overrides: Partial<Item> = {}): Item {
@@ -72,12 +72,13 @@ describe('item actions from every view', () => {
 
   it.each(VIEWS)('deletes an item from the %s view', async (view) => {
     const user = userEvent.setup();
-    renderPage(<Items />);
+    const { unmount } = renderPage(<Items />);
     await switchTo(user, view);
 
     await user.click(screen.getByRole('button', { name: /delete cordless drill/i }));
-    const dialog = await screen.findByRole('alertdialog');
-    await user.click(within(dialog).getByRole('button', { name: /delete/i }));
+    // The delete waits out its Undo window; leaving the page finishes it.
+    await waitFor(() => expect(screen.queryByText('Cordless Drill')).not.toBeInTheDocument());
+    unmount();
 
     await waitFor(async () => {
       const items = await storage.getItems();

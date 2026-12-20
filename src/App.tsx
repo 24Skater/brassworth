@@ -12,6 +12,7 @@ import { RolesProvider } from './contexts/RolesContext';
 import { RouteEffects } from '@/components/RouteEffects';
 import { AppFooter } from '@/components/AppFooter';
 import { PasswordChangeGate } from '@/components/auth/PasswordChangeGate';
+import { CommandPalette } from '@/components/CommandPalette';
 
 // Lazy load pages for code splitting
 const Index = lazy(() => import('./pages/Index'));
@@ -27,6 +28,7 @@ const Users = lazy(() => import('./pages/Users'));
 const Settings = lazy(() => import('./pages/Settings'));
 const Wishlist = lazy(() => import('./pages/Wishlist'));
 const Labels = lazy(() => import('./pages/Labels'));
+const Report = lazy(() => import('./pages/Report'));
 const Privacy = lazy(() => import('./pages/Privacy'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
@@ -53,6 +55,7 @@ const App = () => (
                 <RouteEffects />
                 <Suspense fallback={<PageLoader />}>
                   <PasswordChangeGate>
+                    <CommandPalette />
                     <Routes>
                       <Route path="/" element={<Index />} />
                       <Route path="/auth" element={<Auth />} />
@@ -67,6 +70,7 @@ const App = () => (
                       <Route path="/users" element={<Users />} />
                       <Route path="/wishlist" element={<Wishlist />} />
                       <Route path="/labels" element={<Labels />} />
+                      <Route path="/report" element={<Report />} />
                       <Route path="/settings" element={<Settings />} />
                       <Route path="/privacy" element={<Privacy />} />
                       {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}

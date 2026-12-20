@@ -256,6 +256,11 @@ quoted and escaped to the standard every spreadsheet reads, so an item called `D
 It is deliberately verbose. An adjuster settling a burglary claim, or an accountant building
 a depreciation schedule, wants one row per thing with the serial number on it, not a summary.
 
+There is also a printable version: **Report** in the navigation shows the same figures grouped
+by location with subtotals, and prints or saves as PDF through the browser. Unlike the CSV it
+leaves out sold, lost and archived items unless you ask for them, and never counts them toward
+a total.
+
 ---
 
 ## Why there is no automatic market valuation

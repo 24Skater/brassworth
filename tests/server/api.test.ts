@@ -228,6 +228,21 @@ describe('tenant isolation', () => {
     expect((await json(res)).rows).toHaveLength(1);
   });
 
+  it('keeps a warranty end date', async () => {
+    const cookie = await signUp('member@example.com');
+    const orgId = await createOrg(cookie);
+
+    await app.request(`/api/orgs/${orgId}/items`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie },
+      body: JSON.stringify({ name: 'Cordless Drill', warrantyUntil: '2027-03-01' }),
+    });
+
+    const res = await app.request(`/api/orgs/${orgId}/items`, { headers: { cookie } });
+    const [row] = (await json(res)).rows as Array<{ warrantyUntil?: string }>;
+    expect(row?.warrantyUntil).toBe('2027-03-01');
+  });
+
   it('hides another account items behind a 404', async () => {
     const alice = await signUp('alice@example.com');
     const bob = await signUp('bob@example.com');
@@ -304,7 +319,9 @@ describe('migrate', () => {
 
     const info = await client.execute('PRAGMA table_info(items)');
     const columns = info.rows.map((row) => row.name);
-    expect(columns).toEqual(expect.arrayContaining(['purchase_location', 'purchase_source_name']));
+    expect(columns).toEqual(
+      expect.arrayContaining(['purchase_location', 'purchase_source_name', 'warranty_until'])
+    );
   });
 });
 

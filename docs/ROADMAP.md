@@ -40,7 +40,7 @@ Verified, not aspirational. Run the checks yourself with the commands in [TESTIN
 
 ### What already works
 
-Item CRUD with brand, model and serial number. Categories and hierarchical locations. Multiple properties. Receipt OCR via Tesseract.js. Excel import and export. Four view modes, with search, filters and bulk edit. Light and dark.
+Item CRUD with brand, model and serial number. Categories and hierarchical locations. Multiple properties. Receipt OCR via Tesseract.js. Spreadsheet import and export (Excel at the time, CSV since v2.2). Four view modes, with search, filters and bulk edit. Light and dark.
 
 Tags are in the data model but have **no user interface** — there is no way to create or assign one. Treat them as unbuilt, not as a feature.
 
@@ -350,8 +350,10 @@ happen at a desk._ See [the design record](./design/specs/2026-09-06-phase-7-gea
 - [x] Installable, with an app shell and offline reads
 - [ ] An outbox that queues lifecycle events written with no signal, and replays them
 - [ ] IndexedDB as the **default** storage provider, with migration tests
-- [ ] Replace `xlsx`, which v2.1 turned from a large dependency into a large dependency
-      every install downloads — see the note under the milestones
+- [x] Replace `xlsx`, which v2.1 turned from a large dependency into a large dependency
+      every install downloads — see the note under the milestones. Import and export are
+      now CSV, written and read by a small module with no dependency. Excel workbooks are
+      no longer read directly; the importer asks for them to be saved as CSV
 - [ ] Camera-first item entry, reaching the Phase 6 data plate reader from a phone
 - [ ] Condition photos attached to a lifecycle event
 - [ ] UPC and EAN scanning, resolved against the catalogue
@@ -401,6 +403,14 @@ lying.
 Maintenance and service schedules, warranty expiry, an insurance claim packet, reminders to
 whoever is holding an overdue loan. All of it folds over `ItemEvent`, which is why it can wait
 without becoming harder. Same caveat as Phase 8.
+
+A printable inventory report (`/report`: grouped by location, with subtotals, printed or saved
+as PDF through the browser) is a first step toward the claim packet, not the packet itself. It
+carries no photos, receipts or documents.
+
+- [x] Warranty end date on an item, with warranties ending or recently expired, and overdue
+      loans and repairs, gathered in a "Needs attention" card on the dashboard. A field on the
+      item rather than an event, and no reminders or notifications yet.
 
 ---
 

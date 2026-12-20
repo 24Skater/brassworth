@@ -220,15 +220,11 @@ jobs:
 
       - run: npm ci
 
-      # Blocking gate: any CRITICAL production vulnerability fails the build.
-      #
-      # 'high' is deliberately not the blocking level yet. The npm `xlsx`
-      # package carries two unfixed high advisories (prototype pollution and
-      # ReDoS) and is no longer published to npm by SheetJS, so there is no
-      # version to upgrade to. Tracked as a dependency-replacement task; raise
-      # this to --audit-level=high once xlsx is swapped out.
+      # Blocking gate: any HIGH or CRITICAL production vulnerability fails the
+      # build. It sat at 'critical' while `xlsx` carried two unfixed high
+      # advisories; CSV import/export replaced it.
       - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=critical
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Full audit (advisory)
         run: npm audit --audit-level=moderate

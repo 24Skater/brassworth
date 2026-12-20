@@ -128,19 +128,19 @@ test.describe('Lifecycle visibility', () => {
 
     await page.goto('/dashboard');
 
-    const card = page.getByTestId('overdue-card');
+    const card = page.getByTestId('attention-card');
     await expect(card).toBeVisible();
     await expect(card).toContainText('Table Saw');
     await expect(card).toContainText('Jordan');
   });
 
-  test('hides the overdue card when nothing is late', async ({ page }) => {
+  test('hides the needs-attention card when nothing is late', async ({ page }) => {
     await signUpWithProperty(page);
     await createItem(page, 'Torque Wrench');
 
     await page.goto('/dashboard');
 
-    await expect(page.getByTestId('overdue-card')).toBeHidden();
+    await expect(page.getByTestId('attention-card')).toBeHidden();
   });
 
   test('drops the overdue card once the item is returned', async ({ page }) => {
@@ -149,13 +149,13 @@ test.describe('Lifecycle visibility', () => {
     await recordEvent(page, /^loaned out$/i, { counterparty: 'Pat', due: '2020-01-01' });
 
     await page.goto('/dashboard');
-    await expect(page.getByTestId('overdue-card')).toBeVisible();
+    await expect(page.getByTestId('attention-card')).toBeVisible();
 
-    await page.getByTestId('overdue-card').getByRole('button', { name: 'Heat Gun' }).click();
+    await page.getByTestId('attention-card').getByRole('button', { name: 'Heat Gun' }).click();
     await recordEvent(page, /^returned$/i);
 
     await page.goto('/dashboard');
-    await expect(page.getByTestId('overdue-card')).toBeHidden();
+    await expect(page.getByTestId('attention-card')).toBeHidden();
   });
 
   test('shows status on the item card and filters by it', async ({ page }) => {

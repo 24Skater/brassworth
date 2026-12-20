@@ -4,12 +4,12 @@ import userEvent from '@testing-library/user-event';
 import { renderPage, seed, TEST_ORG } from '../helpers/renderPage';
 import Settings from '@/pages/Settings';
 import { storage } from '@/lib/storage';
-import * as XLSX from 'xlsx';
+import { csvToRecords, downloadCsv } from '@/lib/csv';
 
-// Both downloads hand off to a writer that saves a file, which jsdom cannot do.
-vi.mock('xlsx', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('xlsx')>();
-  return { ...actual, writeFile: vi.fn() };
+// The CSV export hands off to a writer that saves a file, which jsdom cannot do.
+vi.mock('@/lib/csv', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/csv')>();
+  return { ...actual, downloadCsv: vi.fn() };
 });
 import { useToast, toast, reducer } from '@/hooks/use-toast';
 
@@ -254,11 +254,17 @@ describe('Settings', () => {
     renderPage(<Settings />);
 
     await user.click(await screen.findByRole('tab', { name: /data/i }));
-    await user.click(await screen.findByRole('button', { name: /export to excel/i }));
+    await user.click(await screen.findByRole('button', { name: /export to csv/i }));
 
+    // One file per table: items, locations, categories.
     await waitFor(() => {
-      expect(XLSX.writeFile).toHaveBeenCalled();
+      expect(downloadCsv).toHaveBeenCalledTimes(3);
     });
+    const [itemsFile, itemsCsv] = vi.mocked(downloadCsv).mock.calls[0] ?? [];
+    expect(itemsFile).toMatch(/items.*\.csv$/);
+    expect(csvToRecords(itemsCsv ?? '')[0]?.Name).toBe('Cordless Drill');
+    expect(vi.mocked(downloadCsv).mock.calls[1]?.[0]).toMatch(/locations.*\.csv$/);
+    expect(vi.mocked(downloadCsv).mock.calls[2]?.[0]).toMatch(/categories.*\.csv$/);
   });
 
   it('clears nothing when the confirmation is declined', async () => {

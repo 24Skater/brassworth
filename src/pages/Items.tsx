@@ -20,16 +20,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Item, ItemCondition, Category, Location, PurchaseSource } from '@/types';
 import {
@@ -55,8 +45,15 @@ import { ItemTableView } from '@/components/items/ItemTableView';
 import { ReceiptUploadDialog } from '@/components/receipts/ReceiptUploadDialog';
 import { ReceiptReviewTable, ConfirmedReceiptData } from '@/components/receipts/ReceiptReviewTable';
 import { ParsedReceipt } from '@/lib/receipt';
-import * as XLSX from 'xlsx';
+import { csvToRecords, downloadCsv, isSpreadsheetFile, recordsToCsv } from '@/lib/csv';
 import { useToast } from '@/hooks/use-toast';
+import { toast as sonnerToast } from 'sonner';
+import {
+  scheduleDelete,
+  flushPendingDeletes,
+  isPendingDelete,
+  UNDO_WINDOW_MS,
+} from '@/lib/undoableDelete';
 import { ScannerDialog } from '@/components/scan/ScannerDialog';
 import { parseItemUrl } from '@/lib/labels/itemUrl';
 
@@ -75,6 +72,25 @@ const VIEW_STORAGE_KEY = 'brassworth-items-view';
 const VIEW_MODES = ['grid', 'list', 'gallery', 'table'] as const;
 type ViewMode = (typeof VIEW_MODES)[number];
 const isViewMode = (value: unknown): value is ViewMode => VIEW_MODES.includes(value as ViewMode);
+
+// Import template and export share these headings, so an export imports back.
+const ITEM_CSV_COLUMNS = [
+  'Name',
+  'Description',
+  'Category',
+  'Location',
+  'Brand',
+  'Model',
+  'Serial Number',
+  'Condition',
+  'Quantity',
+  'Purchase Price',
+  'Current Estimated Value',
+  'Purchase Date',
+  'Purchase Source',
+  'Purchase Source Name',
+  'Notes',
+];
 
 /** True when the person actually picked a new value rather than keeping what is there. */
 function isRealChoice(value: string): boolean {
@@ -103,8 +119,6 @@ export default function Items() {
     localStorage.setItem(VIEW_STORAGE_KEY, value);
   };
   const [showArchived, setShowArchived] = useState(false);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [itemToDelete, setItemToDelete] = useState<Item | null>(null);
   const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set());
   const [bulkEditOpen, setBulkEditOpen] = useState(false);
   const [bulkCategory, setBulkCategory] = useState<string>('');
@@ -131,7 +145,9 @@ export default function Items() {
         storage.getLocations(),
       ]);
 
-      setAllItemsData(items.filter((item) => item.organizationId === currentOrg.id));
+      setAllItemsData(
+        items.filter((item) => item.organizationId === currentOrg.id && !isPendingDelete(item.id))
+      );
       setItemEvents(
         (await storage.getItemEvents()).filter((e) => e.organizationId === currentOrg.id)
       );
@@ -222,28 +238,38 @@ export default function Items() {
     });
   };
 
-  const handleDeleteItem = (item: Item) => {
-    setItemToDelete(item);
-    setDeleteDialogOpen(true);
-  };
+  // Items leave the list at once but storage only after the Undo toast closes.
+  const deleteItems = (doomed: Item[]) => {
+    const ids = new Set(doomed.map((i) => i.id));
+    const label = doomed.length === 1 ? doomed[0]?.name : `${doomed.length} items`;
+    setAllItemsData((prev) => prev.filter((i) => !ids.has(i.id)));
+    setSelectedItems((prev) => new Set([...prev].filter((id) => !ids.has(id))));
 
-  const confirmDelete = async () => {
-    if (!itemToDelete) return;
-
-    const allItems = await storage.getItems();
-    const updatedItems = allItems.filter((i) => i.id !== itemToDelete.id);
-    await storage.setItems(updatedItems);
-    await loadData();
-
-    toast({
-      title: 'Item deleted',
-      description: `${itemToDelete.name} has been permanently deleted`,
-      variant: 'destructive',
+    const toastId = crypto.randomUUID();
+    const pendingDelete = scheduleDelete([...ids], {
+      onSettled: () => sonnerToast.dismiss(toastId),
+      onError: (error) => {
+        console.error('Failed to delete items:', error);
+        sonnerToast.error(`Couldn't delete ${label}. It's back in your list.`);
+        void loadData();
+      },
     });
-
-    setDeleteDialogOpen(false);
-    setItemToDelete(null);
+    sonnerToast(`${label} deleted`, {
+      id: toastId,
+      duration: UNDO_WINDOW_MS,
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          if (pendingDelete.undo()) void loadData();
+        },
+      },
+    });
   };
+
+  const handleDeleteItem = (item: Item) => deleteItems([item]);
+
+  // Leaving the page finishes any delete still waiting on its Undo window.
+  useEffect(() => () => void flushPendingDeletes(), []);
 
   const handleDownloadTemplate = () => {
     const templateData = [
@@ -266,10 +292,7 @@ export default function Items() {
       },
     ];
 
-    const ws = XLSX.utils.json_to_sheet(templateData);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Items');
-    XLSX.writeFile(wb, 'import-template.xlsx');
+    downloadCsv('import-template.csv', recordsToCsv(ITEM_CSV_COLUMNS, templateData));
 
     toast({
       title: 'Template downloaded',
@@ -296,34 +319,39 @@ export default function Items() {
       Notes: item.notes || '',
     }));
 
-    const ws = XLSX.utils.json_to_sheet(exportData);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Items');
-    XLSX.writeFile(wb, `${currentOrg?.name}-items-${new Date().toISOString().split('T')[0]}.xlsx`);
+    downloadCsv(
+      `${currentOrg?.name}-items-${new Date().toISOString().split('T')[0]}.csv`,
+      recordsToCsv(ITEM_CSV_COLUMNS, exportData)
+    );
 
     toast({
       title: 'Export successful',
-      description: `Exported ${filteredItems.length} items to Excel`,
+      description: `Exported ${filteredItems.length} items to CSV`,
     });
   };
 
   const processImportFile = (file: File) => {
+    if (isSpreadsheetFile(file.name)) {
+      toast({
+        title: 'Save it as CSV first',
+        description:
+          'Brassworth imports CSV files. Open the spreadsheet in Excel or Google Sheets, save it as CSV, then import that.',
+        variant: 'destructive',
+      });
+      return;
+    }
     const reader = new FileReader();
     reader.onload = async (event) => {
       try {
-        const data = new Uint8Array(event.target?.result as ArrayBuffer);
-        const workbook = XLSX.read(data, { type: 'array' });
-        const firstSheetName = workbook.SheetNames[0];
-        if (!firstSheetName) {
+        const jsonData = csvToRecords(String(event.target?.result ?? ''));
+        if (jsonData.length === 0) {
           toast({
             title: 'Nothing to import',
-            description: 'That spreadsheet has no sheets.',
+            description: 'That file has no rows under the column headings.',
             variant: 'destructive',
           });
           return;
         }
-        const worksheet = workbook.Sheets[firstSheetName];
-        const jsonData = worksheet ? (XLSX.utils.sheet_to_json(worksheet) as any[]) : [];
 
         let importedCount = 0;
         let createdCategories = 0;
@@ -422,12 +450,12 @@ export default function Items() {
       } catch (error) {
         toast({
           title: 'Import failed',
-          description: 'Please check your Excel file format',
+          description: 'Please check the file is a CSV with the template column headings',
           variant: 'destructive',
         });
       }
     };
-    reader.readAsArrayBuffer(file);
+    reader.readAsText(file);
   };
 
   const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -453,12 +481,13 @@ export default function Items() {
     setIsDragging(false);
 
     const file = e.dataTransfer.files?.[0];
-    if (file && (file.name.endsWith('.xlsx') || file.name.endsWith('.xls'))) {
+    // Workbooks go through too: processImportFile explains how to save them as CSV.
+    if (file && (/\.csv$/i.test(file.name) || isSpreadsheetFile(file.name))) {
       processImportFile(file);
     } else {
       toast({
         title: 'Invalid file',
-        description: 'Please drop an Excel file (.xlsx or .xls)',
+        description: 'Please drop a CSV file (.csv)',
         variant: 'destructive',
       });
     }
@@ -847,7 +876,7 @@ export default function Items() {
           <DialogHeader>
             <DialogTitle>Import Items</DialogTitle>
             <DialogDescription>
-              Upload an Excel file to import multiple items at once
+              Upload a CSV file to import multiple items at once
             </DialogDescription>
           </DialogHeader>
 
@@ -861,14 +890,14 @@ export default function Items() {
               }`}
             >
               <Upload className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
-              <p className="text-sm font-medium mb-2">Drag and drop your Excel file here</p>
+              <p className="text-sm font-medium mb-2">Drag and drop your CSV file here</p>
               <p className="text-xs text-muted-foreground mb-4">or click to browse</p>
               <Button variant="outline" asChild>
                 <label className="cursor-pointer">
                   Choose File
                   <input
                     type="file"
-                    accept=".xlsx,.xls"
+                    accept=".csv,text/csv"
                     onChange={handleImport}
                     className="hidden"
                   />
@@ -947,29 +976,6 @@ export default function Items() {
           </div>
         </DialogContent>
       </Dialog>
-
-      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Permanently Delete Item?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Are you sure you want to permanently delete "{itemToDelete?.name}"? This action cannot
-              be undone.
-              {!itemToDelete?.isArchived &&
-                ' Consider archiving instead to preserve the item data.'}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={confirmDelete}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              Delete Permanently
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
 
       {/* Receipt Upload Dialog */}
       <ReceiptUploadDialog

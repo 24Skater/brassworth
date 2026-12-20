@@ -61,7 +61,7 @@ describe('backup', () => {
 
     it('round-trips through restore without losing ids', async () => {
       await storage.setOrganizations([org('org1')]);
-      await storage.setItems([item('i1')]);
+      await storage.setItems([{ ...item('i1'), warrantyUntil: '2027-03-01' }]);
 
       const json = await createBackup();
       await storage.clearAll();
@@ -73,6 +73,7 @@ describe('backup', () => {
       expect(items).toHaveLength(1);
       expect(items[0]?.id).toBe('i1');
       expect(items[0]?.createdAt).toBe('2024-01-01T00:00:00.000Z');
+      expect(items[0]?.warrantyUntil).toBe('2027-03-01');
     });
   });
 

@@ -5,6 +5,7 @@ import {
   byCategory,
   byLocation,
   heldItems,
+  inventoryReport,
   isHeld,
   portfolioTotals,
   reportFileName,
@@ -314,5 +315,59 @@ describe('reportFileName', () => {
     expect(reportFileName(new Date('2026-09-05T12:00:00Z'))).toBe(
       'brassworth-report-2026-09-05.csv'
     );
+  });
+});
+
+describe('inventoryReport', () => {
+  const items = [
+    item('drill', { name: 'Drill', locationId: 'l1', categoryId: 'c1', purchasePrice: 100 }),
+    item('saw', { name: 'Saw', locationId: 'l1', categoryId: 'c1', purchasePrice: 200 }),
+    item('router', { name: 'Router', locationId: 'l2', categoryId: 'c2', purchasePrice: 50 }),
+    item('loose', { name: 'Loose', purchasePrice: 10 }),
+    item('old', { name: 'Old', locationId: 'l1', purchasePrice: 999, isArchived: true }),
+    item('sold', { name: 'Sold', locationId: 'l2', purchasePrice: 500 }),
+  ];
+  const eventsByItem = groupByItem([event('sold', 'SOLD', '2023-06-01T00:00:00.000Z')]);
+
+  it('groups by location alphabetically, unplaced last, with subtotals', () => {
+    const report = inventoryReport(items, eventsByItem, categories, locations, {}, NOW);
+
+    expect(report.groups.map((g) => g.location)).toEqual(['Garage', 'Office', 'No location']);
+    const [garage, , unplaced] = report.groups;
+    expect(garage?.lines.map((l) => l.item.name)).toEqual(['Drill', 'Saw']);
+    expect(garage?.purchaseTotal).toBe(300);
+    expect(garage?.currentTotal).toBe(300);
+    expect(unplaced?.lines[0]?.category).toBe('Uncategorised');
+    expect(report.count).toBe(4);
+    expect(report.purchaseTotal).toBe(360);
+    expect(report.currentTotal).toBe(360);
+  });
+
+  it('lists gone items when asked, without counting them toward totals', () => {
+    const report = inventoryReport(
+      items,
+      eventsByItem,
+      categories,
+      locations,
+      { includeGone: true },
+      NOW
+    );
+
+    expect(report.count).toBe(6);
+    expect(report.purchaseTotal).toBe(360);
+    const office = report.groups.find((g) => g.location === 'Office');
+    const sold = office?.lines.find((l) => l.item.id === 'sold');
+    expect(sold?.held).toBe(false);
+    expect(sold?.status).toBe('SOLD');
+    expect(office?.purchaseTotal).toBe(50);
+  });
+
+  it('is empty for no items', () => {
+    expect(inventoryReport([], new Map(), [], [], {}, NOW)).toEqual({
+      groups: [],
+      count: 0,
+      purchaseTotal: 0,
+      currentTotal: 0,
+    });
   });
 });

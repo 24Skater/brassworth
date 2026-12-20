@@ -37,6 +37,11 @@ tagged — the version in `package.json` is still 2.0.0.
 - Saving an edit returns to the item rather than to the item list.
 - IBM `xlsx` replacement moved into v2.2: precaching means every install now downloads it
   whether or not anybody exports a spreadsheet.
+- **Import and export are CSV, and `xlsx` is gone.** The template, the Items export and
+  the Settings export (now three files: items, locations, categories) write CSV with a
+  UTF-8 marker so Excel keeps accents. Cells that would run as a formula get a leading
+  apostrophe. Picking an Excel workbook explains how to save it as CSV. Removes 425 KB
+  from every install and two unfixed high advisories, so CI now blocks on `high`.
 - Coverage ratchet raised to 88 statements / 87 branches / 80 functions / 88 lines.
   Functions is held deliberately; see [docs/TESTING.md](./docs/TESTING.md).
 

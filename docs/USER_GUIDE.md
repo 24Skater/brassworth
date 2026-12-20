@@ -12,8 +12,9 @@ you are already looking at the app.
 - [Receipt scanning](#receipt-scanning)
 - [Data plates and gear profiles](#data-plates-and-gear-profiles)
 - [Labels and scanning](#labels-and-scanning)
+- [Inventory report](#inventory-report)
 - [Installing the app](#installing-the-app)
-- [Excel import and export](#excel-import-and-export)
+- [CSV import and export](#csv-import-and-export)
 - [Properties](#properties)
 - [Locations and categories](#locations-and-categories)
 - [People, roles and permissions](#people-roles-and-permissions)
@@ -87,6 +88,7 @@ Only **Name** and **Condition** are required.
 | Condition                      | Required. New, Good, Fair, Poor, Damaged, Disposed.                           |
 | Quantity                       | For things you own several identical copies of. Defaults to 1.                |
 | Purchase date, Purchase price  | Feed every depreciation calculation and the cost-of-ownership figures.        |
+| Warranty until                 | The last day the warranty covers it. Shown on the item and the dashboard.     |
 | Current estimated value        | What it is worth now. Calculated for you unless the method is Manual or None. |
 | Purchase source                | Store, Online, Donation or Other.                                             |
 | Source name                    | Which store, which site.                                                      |
@@ -95,6 +97,15 @@ Only **Name** and **Condition** are required.
 
 Fill in what you know. A record with a name and a photo is worth more than no
 record, and every field can be added later.
+
+### Needs attention
+
+The dashboard shows a **Needs attention** card when something wants looking
+at: loans and repairs past the date they were due back, warranties ending in
+the next 30 days, and warranties that ran out in the last 30. Each name opens
+the item. Archived, sold and lost items are left out. When nothing needs
+attention, the card is not shown. There are no reminders or notifications
+beyond this card.
 
 ## Views, search and filters
 
@@ -140,9 +151,13 @@ history and appear under the **Archived** tab.
 
 **Restore** moves an archived item back to Active.
 
-**Delete** is permanent, asks for confirmation, and does not keep the history.
-Archive is almost always the right choice; delete is for records created by
-mistake.
+**Delete** takes the item off the list straight away and shows "<name> deleted"
+with an **Undo** button for six seconds. Undo puts it back exactly as it was.
+Once the six seconds pass, or you leave the page or close the app, the delete is
+permanent and the item's history goes with it. If the delete fails, the item
+comes back and you get a message saying so. To reach Undo from the keyboard,
+press Alt+T to jump to notifications. Archive is almost always the right
+choice; delete is for records created by mistake.
 
 ## Photos, receipts and documents
 
@@ -248,6 +263,31 @@ Two ways, and the first needs nothing installed:
 Either way you land on the item's own page, where checking it in or out is the
 first thing on the screen rather than something below a form.
 
+## Inventory report
+
+Open **Report** in the navigation for a printable list of everything in the
+property, the kind of thing an insurer asks for when you take out a policy or
+make a claim.
+
+The top shows the property, the date, how many items are listed, what they cost
+in total and what they are estimated to be worth today, in the property's
+currency. Below that is one table per location, sorted by category and then
+name, with a subtotal for each. Each row has the name, brand and model, serial
+number, purchase date, purchase price, current value, condition and status.
+
+Archived, sold and lost items are left out. Switch on **Include archived, sold
+and lost** to list them too; they still do not count toward any total, because
+you no longer own them.
+
+Press **Print or save as PDF**. It opens your browser's print dialog, where you
+can print on paper or choose "Save as PDF". The navigation and buttons are left
+off the page, it prints black on white whatever theme you use, and rows are not
+split across pages.
+
+Current values come from the same depreciation settings as the rest of the app
+(see [Value](./VALUE.md)). The report does not include photos or receipts; for a
+full claim you will still need to gather those from each item.
+
 ### What a label does and does not give away
 
 A label carries a link to your own Brassworth, nothing more. It holds no password
@@ -284,9 +324,13 @@ with a banner rather than letting a change appear to save and then vanish.
 Queuing changes made offline is the next release. Until then, if you check gear
 out with no signal in server mode, do it again when you have one.
 
-## Excel import and export
+## CSV import and export
 
-**Export** is on the Items page. It writes an `.xlsx` file of whatever the
+Import and export use CSV, which Excel, Numbers, LibreOffice and Google Sheets
+all open and save. Exported files carry a UTF-8 marker so Excel shows accented
+names correctly.
+
+**Export** is on the Items page. It writes a `.csv` file of whatever the
 current filters and the Active/Archived tab are showing — filter first, then
 export, if you want a subset.
 
@@ -297,17 +341,23 @@ Fifteen columns, in this order:
 `Current Estimated Value`, `Purchase Date`, `Purchase Source`,
 `Purchase Source Name`, `Notes`
 
-**Import** takes a spreadsheet with those same column headings. Click
+**Import** takes a CSV with those same column headings. Click
 **Import** on the Items page and either choose a file or drop one on the
-dialog; `.xlsx` and `.xls` are both accepted. The dialog also offers
-**Download template**, which gives you a blank workbook with the fifteen
-columns and one example row. Use it — the importer matches on column _name_,
-so a renamed heading is a silently dropped field.
+dialog. Excel workbooks (`.xlsx`, `.xls`) are not read directly: open the
+workbook in Excel or Google Sheets, save or download it as CSV, and import
+that. The dialog also offers **Download template**, which gives you a CSV with
+the fifteen columns and one example row. Use it — the importer matches on
+column _name_, so a renamed heading is a silently dropped field.
 
 `Category` and `Location` are matched by name against what already exists on
 the property.
 
-**Excel export is not a backup.** It carries items only — no history, no
+A cell that starts with `=`, `+`, `-` or `@` is written with a leading
+apostrophe, so a spreadsheet shows it as text instead of running it as a
+formula. Plain negative numbers such as `-12.50` are left alone. Importing a
+Brassworth export removes the apostrophe again.
+
+**CSV export is not a backup.** It carries items only — no history, no
 photos, no wishlist, no properties, no events. For a complete copy see
 [Backup and restore](./BACKUP.md).
 
@@ -384,7 +434,8 @@ where it is a convenience rather than a boundary.
   photo and document.
 - **Restore from backup**: choose a backup file. You are shown what it contains
   before anything is replaced.
-- **Export Data**: the Excel report, the same one as on the Items page.
+- **Export Data**: three CSV files — items, locations and categories — for the
+  whole property. Your browser may ask once whether to allow several downloads.
 - **Import Data**: sends you to the Items page importer.
 - **Danger zone**: clear all data. Irreversible, Admin only, and worth taking a
   backup before touching.
@@ -421,7 +472,28 @@ What is actually implemented, rather than what would be nice:
 
 Notes on the accessibility seams and how they are tested: [Extending](./EXTENDING.md).
 
-There are no application keyboard shortcuts. Nothing is bound to Ctrl+K.
+## Search and keyboard shortcuts
+
+Press **Ctrl+K** (**⌘K** on a Mac) or **/** anywhere, or use the **Search**
+button in the top navigation, to open search and commands. From there you can:
+
+- **Find an item** on the current property by name, brand, model or serial
+  number, and open it. The first eight matches are shown; the Items page has
+  the full list.
+- **Go to** any page in the navigation, or switch property.
+- **Act**: add a new item (if your role allows it), switch between light and
+  dark theme, print labels, see the keyboard shortcuts, or sign out.
+
+Use the arrow keys to move, Enter to choose and Escape to close.
+
+| Key                  | Does                          |
+| -------------------- | ----------------------------- |
+| Ctrl+K, ⌘K, or **/** | Open search and commands      |
+| **?**                | Show the keyboard shortcuts   |
+| Esc                  | Close the open dialog or menu |
+
+The shortcuts do nothing while you are typing in a field or while another
+dialog is open, so they never get in the way of what you are entering.
 
 ## Things that are not there yet
 
@@ -439,7 +511,6 @@ Stated plainly, because finding out by looking for a button is worse.
 - **No automatic price checking.** Prices on wishlist entries are recorded by
   hand. See [Wishlist and prices](./WISHLIST_AND_PRICES.md).
 - **No document uploads** other than receipts captured by the receipt scanner.
-- **No keyboard shortcuts.**
 
 ## Related
 

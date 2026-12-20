@@ -130,9 +130,10 @@ parsing loads a worker from a CDN, so that specific feature needs a connection.
 
 ### Can I import data from a spreadsheet?
 
-Yes. Download the import template from the Items screen, fill it in, and import it.
-Excel export works the same way — but note that Excel export is **not** a backup, since
-it carries items only. See [Backup](./BACKUP.md).
+Yes, as CSV. Download the import template from the Items screen, fill it in, and import
+it. From an Excel workbook, save it as CSV first — Brassworth does not read `.xlsx`.
+CSV export works the same way — but note that CSV export is **not** a backup, since it
+carries items only. See [Backup](./BACKUP.md).
 
 ## Multiple people
 

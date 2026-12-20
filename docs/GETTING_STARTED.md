@@ -160,7 +160,7 @@ Do this now, while it costs you nothing, so that the habit exists before the
 catalogue does.
 
 Go to **Settings** (`/settings`) → **Data** → **Download backup**. That file
-contains everything: every property, item, event, photo and document. The Excel
+contains everything: every property, item, event, photo and document. The CSV
 export on the Items page is a report, not a backup — it carries items only.
 
 In local-first mode, clearing your browser's site data deletes everything with

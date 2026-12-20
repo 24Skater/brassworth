@@ -149,10 +149,6 @@ Stated plainly, because a security document that lists only strengths is marketi
   second member to a property, and inviting reports itself unavailable. This is a
   functionality gap rather than a vulnerability, but it means server mode is
   effectively single-user today.
-- **`xlsx` carries two unfixed high advisories** with no upstream fix available. This is
-  why CI blocks on `critical` rather than `high` — blocking on `high` would mean a
-  permanently red pipeline that everyone learns to ignore, which is worse than a
-  documented exception. Replacing the dependency is tracked work.
 - **Sign-up is open by default.** Set `ALLOW_SIGNUP=false` on an internet-facing
   instance once your own account exists.
 - **Photos are stored as data URLs.** In local-first mode they share the browser's

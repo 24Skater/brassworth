@@ -174,6 +174,7 @@ a source of truth. See the trap under [Design decisions](#design-decisions).
 | `serial_number`           | TEXT    | yes  | --                  | Index `items_serial_idx`                                                           |
 | `gear_profile_id`         | TEXT    | yes  | --                  | Deliberately not a foreign key. Added by the idempotent `ALTER TABLE` path         |
 | `purchase_date`           | TEXT    | yes  | --                  |                                                                                    |
+| `warranty_until`          | TEXT    | yes  | --                  | ISO date, the last day covered. Added by the idempotent `ALTER TABLE` path         |
 | `purchase_price`          | REAL    | yes  | --                  |                                                                                    |
 | `current_estimated_value` | REAL    | yes  | --                  |                                                                                    |
 | `depreciation_method`     | TEXT    | yes  | --                  | `DepreciationMethod`. Absent is treated as `NONE`                                  |
