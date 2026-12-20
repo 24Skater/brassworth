@@ -139,7 +139,8 @@ Stated plainly, because a security document that lists only strengths is marketi
 
 - **Rate limits are per process and in memory.** They reset when the server restarts
   and are not shared between instances. Behind a proxy, set `TRUST_PROXY=true` or every
-  visitor shares the proxy's address.
+  visitor shares the proxy's address. With it set, only the rightmost `X-Forwarded-For`
+  entry (the one your proxy adds) is trusted, and only a single proxy hop is supported.
 - **No self-service password reset.** There is no email. The operator resets a
   password from a shell on the server (`docker exec brassworth npm run reset-password -- someone@example.com`); there is deliberately no HTTP
   route for it.

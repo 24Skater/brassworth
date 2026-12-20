@@ -11,6 +11,9 @@ import { Package } from 'lucide-react';
 import { PasswordStrengthIndicator } from '@/components/auth/PasswordStrengthIndicator';
 import { validatePasswordStrength } from '@/lib/auth/passwordValidation';
 import { isLocked } from '@/lib/auth/rateLimiter';
+import { SsoSignIn } from '@/components/auth/SsoSignIn';
+
+const onServer = import.meta.env.VITE_STORAGE_PROVIDER === 'api';
 
 export default function Auth() {
   const [isLogin, setIsLogin] = useState(true);
@@ -128,6 +131,7 @@ export default function Auth() {
                   {isSubmitting ? 'Logging in...' : 'Login'}
                 </Button>
               </form>
+              {onServer && <SsoSignIn />}
             </TabsContent>
             <TabsContent value="signup">
               <form onSubmit={handleSubmit} className="space-y-4">

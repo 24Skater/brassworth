@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import type { Database } from './db';
 import { memberships, oidcAccounts, organizations, sessions, userRoles, users } from './db/schema';
-import { hashPassword, verifyPassword } from './auth/password';
+import { hashPassword, ServerBusyError, verifyPassword } from './auth/password';
 import {
   buildClearedSessionCookie,
   buildSessionCookie,
@@ -123,14 +123,18 @@ export function createApp({
   const oidcSettings = oidc === undefined ? readOidcSettings() : oidc;
   const loginAttempts = new LoginAttemptStore();
   const loginLimiter = new RateLimiter(5, 15 * MINUTE);
+  // Failed logins per IP across every email, so one address cannot spray a password at many accounts.
+  const loginIpLimiter = new RateLimiter(20, 15 * MINUTE);
   const signupLimiter = new RateLimiter(10, 60 * MINUTE);
   const passwordLimiter = new RateLimiter(5, 15 * MINUTE);
   const logEvents = process.env.NODE_ENV !== 'test';
 
   const clientIp = (c: Context): string => {
     if (trustProxy) {
-      const first = c.req.header('x-forwarded-for')?.split(',')[0]?.trim();
-      if (first) return first;
+      // The rightmost entry is the one our own proxy appended; anything left of
+      // it came from the client and can be forged. One trusted proxy only.
+      const last = c.req.header('x-forwarded-for')?.split(',').pop()?.trim();
+      if (last) return last;
     }
     try {
       return getConnInfo(c).remote.address ?? 'unknown';
@@ -271,6 +275,10 @@ export function createApp({
     if (error instanceof AccessError) {
       return c.json({ error: error.message }, error.status);
     }
+    if (error instanceof ServerBusyError) {
+      c.header('Retry-After', '5');
+      return c.json({ error: error.message }, 503);
+    }
     if (error instanceof HTTPException) {
       // csrf() throws a bare 403 with no message.
       return c.json({ error: error.message || 'That request was refused.' }, error.status);
@@ -373,25 +381,22 @@ export function createApp({
     }
 
     const email = normaliseEmail(parsed.data.email);
-    const limitKey = `${clientIp(c)}|${email}`;
-    const wait = loginLimiter.retryAfterMs(limitKey);
+    const ip = clientIp(c);
+    const limitKey = `${ip}|${email}`;
+    const wait = Math.max(loginLimiter.retryAfterMs(limitKey), loginIpLimiter.retryAfterMs(ip));
     if (wait > 0) return rateLimited(c, wait, { email });
 
     const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
 
-    // Hash even when the account does not exist, so a missing account and a
-    // wrong password take the same time.
+    // Hash even when the account does not exist or has no password (signs in
+    // through an identity provider), so neither case is told apart by timing
+    // or by the response.
     const hash = user?.passwordHash ?? (await placeholderHash());
     const valid = await verifyPassword(parsed.data.password, hash);
 
-    if (user && !user.passwordHash) {
-      // An account created through an identity provider has no password to
-      // check. Saying so beats an "incorrect password" they can never satisfy.
-      return c.json({ error: 'This account signs in through your identity provider.' }, 401);
-    }
-
-    if (!user || !valid) {
+    if (!user?.passwordHash || !valid) {
       loginLimiter.hit(limitKey);
+      loginIpLimiter.hit(ip);
       logAuth(c, 'login_failed', { email });
       return c.json({ error: 'Email address or password is incorrect.' }, 401);
     }
