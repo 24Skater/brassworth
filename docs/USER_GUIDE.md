@@ -140,9 +140,13 @@ history and appear under the **Archived** tab.
 
 **Restore** moves an archived item back to Active.
 
-**Delete** is permanent, asks for confirmation, and does not keep the history.
-Archive is almost always the right choice; delete is for records created by
-mistake.
+**Delete** takes the item off the list straight away and shows "<name> deleted"
+with an **Undo** button for six seconds. Undo puts it back exactly as it was.
+Once the six seconds pass, or you leave the page or close the app, the delete is
+permanent and the item's history goes with it. If the delete fails, the item
+comes back and you get a message saying so. To reach Undo from the keyboard,
+press Alt+T to jump to notifications. Archive is almost always the right
+choice; delete is for records created by mistake.
 
 ## Photos, receipts and documents
 
