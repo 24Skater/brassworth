@@ -232,6 +232,29 @@ export async function migrate(client: Client): Promise<void> {
     )`,
     `CREATE INDEX IF NOT EXISTS gear_profiles_org_idx ON gear_profiles (organization_id)`,
     `CREATE INDEX IF NOT EXISTS gear_profiles_model_idx ON gear_profiles (brand, model)`,
+    `CREATE TABLE IF NOT EXISTS email_settings (
+      id INTEGER PRIMARY KEY,
+      provider TEXT NOT NULL,
+      host TEXT NOT NULL,
+      port INTEGER NOT NULL,
+      secure INTEGER NOT NULL,
+      username TEXT NOT NULL DEFAULT '',
+      password_sealed TEXT,
+      from_address TEXT NOT NULL,
+      from_name TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL,
+      updated_by TEXT
+    )`,
+    `CREATE TABLE IF NOT EXISTS password_reset_tokens (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      token_hash TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      used_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (current_timestamp)
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS password_reset_tokens_hash_unique ON password_reset_tokens (token_hash)`,
+    `CREATE INDEX IF NOT EXISTS password_reset_tokens_user_idx ON password_reset_tokens (user_id)`,
   ];
 
   // Foreign keys are off by default in SQLite; the cascades above depend on it.
