@@ -16,8 +16,10 @@ import {
   LucideIcon,
   Heart,
   QrCode,
+  Search,
 } from 'lucide-react';
 import { NavLink } from './NavLink';
+import { openCommandPalette } from './CommandPalette';
 import { cn } from '@/lib/utils';
 
 interface MobileNavLinkProps {
@@ -134,6 +136,20 @@ export function Navigation() {
             <Button
               variant="outline"
               size="sm"
+              onClick={openCommandPalette}
+              aria-label="Search and commands"
+              aria-keyshortcuts="Control+K Meta+K /"
+              className="text-muted-foreground"
+            >
+              <Search className="h-4 w-4 mr-2" aria-hidden />
+              Search
+              <kbd className="ml-3 rounded border bg-muted px-1.5 font-mono text-[10px]">
+                Ctrl K
+              </kbd>
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
               onClick={() => navigate('/organizations')}
               aria-label="Switch property"
             >
@@ -146,7 +162,16 @@ export function Navigation() {
             </Button>
           </div>
 
-          {/* Mobile logout button (visible when menu is closed) */}
+          {/* Mobile search and logout buttons (visible when menu is closed) */}
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={openCommandPalette}
+            className="md:hidden ml-auto"
+            aria-label="Search and commands"
+          >
+            <Search className="h-5 w-5" />
+          </Button>
           <Button
             variant="ghost"
             size="icon"
