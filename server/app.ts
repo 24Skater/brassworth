@@ -539,59 +539,65 @@ export function createApp({
       passwordLimiter.clear(viewer.id);
     }
 
-    const mine = await db
-      .select({
-        organizationId: memberships.organizationId,
-        role: memberships.role,
-        name: organizations.name,
-      })
-      .from(memberships)
-      .innerJoin(organizations, eq(organizations.id, memberships.organizationId))
-      .where(eq(memberships.userId, viewer.id));
+    // One transaction: the last-admin check and every delete see the same rows,
+    // and a failure partway leaves the account and its properties untouched.
+    const stranded = await db.transaction(async (tx) => {
+      const mine = await tx
+        .select({
+          organizationId: memberships.organizationId,
+          role: memberships.role,
+          name: organizations.name,
+        })
+        .from(memberships)
+        .innerJoin(organizations, eq(organizations.id, memberships.organizationId))
+        .where(eq(memberships.userId, viewer.id));
 
-    const orgIds = mine.map((row) => row.organizationId);
-    const others =
-      orgIds.length === 0
-        ? []
-        : await db
-            .select({ organizationId: memberships.organizationId, role: memberships.role })
-            .from(memberships)
-            .where(
-              and(inArray(memberships.organizationId, orgIds), ne(memberships.userId, viewer.id))
-            );
+      const orgIds = mine.map((row) => row.organizationId);
+      const others =
+        orgIds.length === 0
+          ? []
+          : await tx
+              .select({ organizationId: memberships.organizationId, role: memberships.role })
+              .from(memberships)
+              .where(
+                and(inArray(memberships.organizationId, orgIds), ne(memberships.userId, viewer.id))
+              );
 
-    const othersIn = (orgId: string) => others.filter((row) => row.organizationId === orgId);
-    const stranded = mine.filter(
-      (row) =>
-        row.role === 'ADMIN' &&
-        othersIn(row.organizationId).length > 0 &&
-        !othersIn(row.organizationId).some((other) => other.role === 'ADMIN')
-    );
+      const othersIn = (orgId: string) => others.filter((row) => row.organizationId === orgId);
+      const blocked = mine.filter(
+        (row) =>
+          row.role === 'ADMIN' &&
+          othersIn(row.organizationId).length > 0 &&
+          !othersIn(row.organizationId).some((other) => other.role === 'ADMIN')
+      );
+      if (blocked.length > 0) return blocked.map((row) => row.name);
+
+      // Cascades take each solo property's memberships, items and the rest, as
+      // DELETE /api/orgs/:orgId does.
+      const solo = mine.filter((row) => othersIn(row.organizationId).length === 0);
+      if (solo.length > 0) {
+        await tx.delete(organizations).where(
+          inArray(
+            organizations.id,
+            solo.map((row) => row.organizationId)
+          )
+        );
+      }
+      // user_roles has no foreign key to users, so it is cleared by hand. Sessions,
+      // memberships and OIDC links cascade from the user row.
+      await tx.delete(userRoles).where(eq(userRoles.userId, viewer.id));
+      await tx.delete(users).where(eq(users.id, viewer.id));
+      return [];
+    });
+
     if (stranded.length > 0) {
-      const names = stranded.map((row) => row.name).join(', ');
       return c.json(
         {
-          error: `You are the only admin of ${names}. Make someone else an admin or delete the property first.`,
+          error: `You are the only admin of ${stranded.join(', ')}. Make someone else an admin or delete the property first.`,
         },
         409
       );
     }
-
-    // Cascades take each solo property's memberships, items and the rest, as
-    // DELETE /api/orgs/:orgId does.
-    const solo = mine.filter((row) => othersIn(row.organizationId).length === 0);
-    if (solo.length > 0) {
-      await db.delete(organizations).where(
-        inArray(
-          organizations.id,
-          solo.map((row) => row.organizationId)
-        )
-      );
-    }
-    // user_roles has no foreign key to users, so it is cleared by hand. Sessions,
-    // memberships and OIDC links cascade from the user row.
-    await db.delete(userRoles).where(eq(userRoles.userId, viewer.id));
-    await db.delete(users).where(eq(users.id, viewer.id));
 
     logAuth(c, 'account_deleted', { userId: viewer.id, email: viewer.email });
     c.header('Set-Cookie', buildClearedSessionCookie(secureCookies));
