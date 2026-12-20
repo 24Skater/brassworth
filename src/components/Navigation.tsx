@@ -16,6 +16,7 @@ import {
   LucideIcon,
   Heart,
   QrCode,
+  FileText,
 } from 'lucide-react';
 import { NavLink } from './NavLink';
 import { cn } from '@/lib/utils';
@@ -103,6 +104,9 @@ export function Navigation() {
                   <MobileNavLink to="/labels" icon={QrCode} onClick={closeMobileMenu}>
                     Labels
                   </MobileNavLink>
+                  <MobileNavLink to="/report" icon={FileText} onClick={closeMobileMenu}>
+                    Report
+                  </MobileNavLink>
                   <MobileNavLink to="/settings" icon={SettingsIcon} onClick={closeMobileMenu}>
                     Settings
                   </MobileNavLink>
@@ -177,6 +181,9 @@ export function Navigation() {
           </NavLink>
           <NavLink to="/labels" icon={QrCode}>
             Labels
+          </NavLink>
+          <NavLink to="/report" icon={FileText}>
+            Report
           </NavLink>
           <NavLink to="/settings" icon={SettingsIcon}>
             Settings

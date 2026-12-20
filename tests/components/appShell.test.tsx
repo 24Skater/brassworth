@@ -15,6 +15,7 @@ describe('page titles', () => {
   it('names each page, and falls back to the app name', () => {
     expect(titleFor('/items')).toBe('Items · Brassworth');
     expect(titleFor('/items/new')).toBe('New item · Brassworth');
+    expect(titleFor('/report')).toBe('Inventory report · Brassworth');
     expect(titleFor('/items/abc/edit')).toBe('Edit item · Brassworth');
     expect(titleFor('/privacy')).toBe('Privacy & data · Brassworth');
     expect(titleFor('/')).toBe('Brassworth');

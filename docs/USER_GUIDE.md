@@ -12,6 +12,7 @@ you are already looking at the app.
 - [Receipt scanning](#receipt-scanning)
 - [Data plates and gear profiles](#data-plates-and-gear-profiles)
 - [Labels and scanning](#labels-and-scanning)
+- [Inventory report](#inventory-report)
 - [Installing the app](#installing-the-app)
 - [Excel import and export](#excel-import-and-export)
 - [Properties](#properties)
@@ -247,6 +248,31 @@ Two ways, and the first needs nothing installed:
 
 Either way you land on the item's own page, where checking it in or out is the
 first thing on the screen rather than something below a form.
+
+## Inventory report
+
+Open **Report** in the navigation for a printable list of everything in the
+property, the kind of thing an insurer asks for when you take out a policy or
+make a claim.
+
+The top shows the property, the date, how many items are listed, what they cost
+in total and what they are estimated to be worth today, in the property's
+currency. Below that is one table per location, sorted by category and then
+name, with a subtotal for each. Each row has the name, brand and model, serial
+number, purchase date, purchase price, current value, condition and status.
+
+Archived, sold and lost items are left out. Switch on **Include archived, sold
+and lost** to list them too; they still do not count toward any total, because
+you no longer own them.
+
+Press **Print or save as PDF**. It opens your browser's print dialog, where you
+can print on paper or choose "Save as PDF". The navigation and buttons are left
+off the page, it prints black on white whatever theme you use, and rows are not
+split across pages.
+
+Current values come from the same depreciation settings as the rest of the app
+(see [Value](./VALUE.md)). The report does not include photos or receipts; for a
+full claim you will still need to gather those from each item.
 
 ### What a label does and does not give away
 

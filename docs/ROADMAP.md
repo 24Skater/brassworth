@@ -402,6 +402,10 @@ Maintenance and service schedules, warranty expiry, an insurance claim packet, r
 whoever is holding an overdue loan. All of it folds over `ItemEvent`, which is why it can wait
 without becoming harder. Same caveat as Phase 8.
 
+A printable inventory report (`/report`: grouped by location, with subtotals, printed or saved
+as PDF through the browser) is a first step toward the claim packet, not the packet itself. It
+carries no photos, receipts or documents.
+
 ---
 
 ## Release milestones
