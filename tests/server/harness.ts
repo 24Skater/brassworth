@@ -1,4 +1,4 @@
-import { createApp } from '../../server/app';
+import { createApp, type AppOptions } from '../../server/app';
 import { createDatabase, migrate } from '../../server/db';
 import { ApiStorageProvider } from '@/lib/storage/providers/apiProvider';
 import { ApiAuthProvider } from '@/lib/auth/providers/api';
@@ -20,11 +20,13 @@ export interface Harness {
   storage: ApiStorageProvider;
   auth: ApiAuthProvider;
   ready: Promise<void>;
+  /** The cookie-carrying fetch, for code that calls the global fetch directly. */
+  fetch: typeof fetch;
 }
 
-export function createHarness(): Harness {
+export function createHarness(options: Partial<AppOptions> = {}): Harness {
   const { db, client } = createDatabase(':memory:');
-  const app = createApp({ db });
+  const app = createApp({ db, ...options });
   let cookie = '';
 
   const fetchImpl: typeof fetch = async (input, init) => {
@@ -48,6 +50,7 @@ export function createHarness(): Harness {
     storage: new ApiStorageProvider({ fetchImpl }),
     auth: new ApiAuthProvider({ fetchImpl }),
     ready: migrate(client),
+    fetch: fetchImpl,
   };
 }
 

@@ -8,6 +8,7 @@ import { useRoles } from '@/contexts/RolesContext';
 import { getRoleLabel } from '@/lib/auth/permissions';
 import { ChangePasswordForm, DisplayNameForm } from './ProfileForms';
 import { DeleteAccountCard } from './DeleteAccount';
+import { TwoStepSignInCard } from './TwoStepSignIn';
 
 const onServer = import.meta.env.VITE_STORAGE_PROVIDER === 'api';
 
@@ -63,6 +64,7 @@ export function AccountSettings() {
       </Card>
       <DisplayNameForm key={user.name} currentName={user.name} />
       <ChangePasswordForm />
+      {onServer && user.hasPassword && <TwoStepSignInCard />}
       <DeleteAccountCard />
     </div>
   );

@@ -11,6 +11,7 @@ import { ReactNode, useState } from 'react';
 const { mockProvider } = vi.hoisted(() => ({
   mockProvider: {
     login: vi.fn(),
+    completeMfaLogin: vi.fn(),
     signup: vi.fn(),
     logout: vi.fn(),
     getCurrentUser: vi.fn(),
@@ -337,6 +338,138 @@ describe('AuthContext', () => {
       await waitFor(() => {
         expect(screen.getByTestId('user-count').textContent).toBe('2');
       });
+    });
+  });
+
+  describe('Two-step sign-in', () => {
+    const mfaUser = {
+      id: '3',
+      email: 'two@example.com',
+      name: 'Two Step',
+      createdAt: new Date().toISOString(),
+      mfaEnabled: true,
+    };
+
+    function MfaConsumer() {
+      const { user, login, completeMfaLogin, reloadUser } = useAuth();
+      const [status, setStatus] = useState('idle');
+      const [token, setToken] = useState('');
+      return (
+        <div>
+          <div data-testid="user">{user ? user.email : 'no-user'}</div>
+          <div data-testid="mfa-enabled">{String(user?.mfaEnabled ?? false)}</div>
+          <div data-testid="status">{status}</div>
+          <button
+            onClick={async () => {
+              const challenge = await login('two@example.com', 'password123');
+              setToken(challenge?.mfaToken ?? '');
+              setStatus(challenge ? 'code-needed' : 'signed-in');
+            }}
+          >
+            password
+          </button>
+          <button
+            onClick={() =>
+              completeMfaLogin(token, '123456').then(
+                () => setStatus('signed-in'),
+                (e: Error & { restart?: boolean }) =>
+                  setStatus(`${e.name}:${e.message}:${String(e.restart)}`)
+              )
+            }
+          >
+            code
+          </button>
+          <button onClick={() => void reloadUser()}>reload</button>
+        </div>
+      );
+    }
+
+    async function ready() {
+      renderWithProvider(<MfaConsumer />);
+      await waitFor(() => expect(mockProvider.validateSession).toHaveBeenCalled());
+    }
+
+    it('returns the token from the password step without signing in', async () => {
+      const user = userEvent.setup();
+      mockProvider.login.mockResolvedValue({ user: null, mfaToken: 'tok' });
+      await ready();
+
+      await user.click(screen.getByRole('button', { name: 'password' }));
+
+      await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('code-needed'));
+      expect(screen.getByTestId('user').textContent).toBe('no-user');
+    });
+
+    it('signs in once the code step succeeds', async () => {
+      const user = userEvent.setup();
+      mockProvider.login.mockResolvedValue({ user: null, mfaToken: 'tok' });
+      mockProvider.completeMfaLogin.mockResolvedValue({ user: mfaUser });
+      await ready();
+
+      await user.click(screen.getByRole('button', { name: 'password' }));
+      await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('code-needed'));
+      await user.click(screen.getByRole('button', { name: 'code' }));
+
+      await waitFor(() => expect(screen.getByTestId('user').textContent).toBe('two@example.com'));
+      expect(mockProvider.completeMfaLogin).toHaveBeenCalledWith('tok', '123456');
+    });
+
+    it('throws an MfaSignInError carrying whether to start over', async () => {
+      const user = userEvent.setup();
+      mockProvider.completeMfaLogin.mockResolvedValue({
+        user: null,
+        error: 'Your sign-in timed out.',
+        restart: true,
+      });
+      await ready();
+
+      await user.click(screen.getByRole('button', { name: 'code' }));
+
+      await waitFor(() =>
+        expect(screen.getByTestId('status').textContent).toBe(
+          'MfaSignInError:Your sign-in timed out.:true'
+        )
+      );
+      expect(screen.getByTestId('user').textContent).toBe('no-user');
+    });
+
+    it('treats a wrong code as worth another try', async () => {
+      const user = userEvent.setup();
+      mockProvider.completeMfaLogin.mockResolvedValue({
+        user: null,
+        error: 'That code is not right.',
+      });
+      await ready();
+
+      await user.click(screen.getByRole('button', { name: 'code' }));
+
+      await waitFor(() =>
+        expect(screen.getByTestId('status').textContent).toBe(
+          'MfaSignInError:That code is not right.:false'
+        )
+      );
+    });
+
+    it('a password-only login still resolves null', async () => {
+      const user = userEvent.setup();
+      mockProvider.login.mockResolvedValue({ user: mfaUser });
+      await ready();
+
+      await user.click(screen.getByRole('button', { name: 'password' }));
+
+      await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('signed-in'));
+      expect(screen.getByTestId('user').textContent).toBe('two@example.com');
+    });
+
+    it('reloadUser picks up a change made on the server', async () => {
+      const user = userEvent.setup();
+      await ready();
+      mockProvider.validateSession.mockResolvedValue(true);
+      mockProvider.getCurrentUser.mockReturnValue(mfaUser);
+
+      await user.click(screen.getByRole('button', { name: 'reload' }));
+
+      await waitFor(() => expect(screen.getByTestId('mfa-enabled').textContent).toBe('true'));
     });
   });
 });

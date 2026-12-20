@@ -1,5 +1,10 @@
 import { User, UserWithAuth, UserRole, Session } from '@/types';
-import { AuthProviderInterface, RoleProviderInterface } from '../types';
+import {
+  AuthProviderInterface,
+  LoginResult,
+  MfaLoginResult,
+  RoleProviderInterface,
+} from '../types';
 import { recordFailedAttempt, recordSuccessfulLogin, isLocked } from '../rateLimiter';
 import { validatePasswordStrength } from '../passwordValidation';
 
@@ -133,11 +138,7 @@ async function legacyHashPassword(password: string): Promise<string> {
 }
 
 export class LocalStorageAuthProvider implements AuthProviderInterface {
-  async login(
-    email: string,
-    password: string,
-    rememberMe: boolean = false
-  ): Promise<{ user: User | null; error?: string }> {
+  async login(email: string, password: string, rememberMe: boolean = false): Promise<LoginResult> {
     // Check if account is locked
     const lockStatus = await isLocked(email);
     if (lockStatus.isLocked) {
@@ -217,6 +218,11 @@ export class LocalStorageAuthProvider implements AuthProviderInterface {
     localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(user));
 
     return { user };
+  }
+
+  /** Browser-only accounts never stop for a code; two-step sign-in needs a server. */
+  async completeMfaLogin(): Promise<MfaLoginResult> {
+    return { user: null, error: 'Two-step sign-in needs a Brassworth server.', restart: true };
   }
 
   /**

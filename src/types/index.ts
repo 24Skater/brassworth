@@ -11,6 +11,10 @@ export interface User {
   createdAt: string;
   /** True after an admin or operator reset, until they choose their own password. */
   mustChangePassword?: boolean;
+  /** Server accounts only: false when the account signs in through an identity provider. */
+  hasPassword?: boolean;
+  /** Server accounts only: authenticator-app two-step sign-in is on. */
+  mfaEnabled?: boolean;
 }
 
 export interface UserWithAuth extends User {
