@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createApp } from './app';
 import { createDatabase, migrate } from './db';
+import { createSecretBox, dataDirFromDatabaseUrl, loadSecretKey } from './auth/secretBox';
 
 const PORT = Number(process.env.PORT ?? 3000);
 
@@ -18,6 +19,9 @@ async function main() {
   const { db, client } = createDatabase();
   await migrate(client);
 
+  const databaseUrl = process.env.DATABASE_URL ?? 'file:./data/brassworth.db';
+  const secretKey = loadSecretKey(process.env.APP_SECRET, dataDirFromDatabaseUrl(databaseUrl));
+
   const app = createApp({
     db,
     // Only mark cookies Secure (and send HSTS) when actually served over HTTPS,
@@ -25,6 +29,12 @@ async function main() {
     secureCookies: process.env.COOKIE_SECURE === 'true',
     allowSignup: process.env.ALLOW_SIGNUP !== 'false',
     trustProxy: process.env.TRUST_PROXY === 'true',
+    secretBox: createSecretBox(secretKey),
+    adminEmails: (process.env.ADMIN_EMAILS ?? '')
+      .split(',')
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean),
+    publicUrl: process.env.PUBLIC_URL?.trim() || null,
   });
 
   // Registered after createApp's middleware, so static files and the SPA shell

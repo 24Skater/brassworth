@@ -8,6 +8,7 @@ import { and, eq, inArray, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import type { Database } from './db';
+import type { SecretBox } from './auth/secretBox';
 import { memberships, oidcAccounts, organizations, sessions, userRoles, users } from './db/schema';
 import { hashPassword, ServerBusyError, verifyPassword } from './auth/password';
 import {
@@ -59,6 +60,12 @@ export interface AppOptions {
   allowSignup?: boolean;
   /** Read the client IP from X-Forwarded-For. Only behind a proxy that sets it. */
   trustProxy?: boolean;
+  /** Encrypts secrets kept in the database. Defaults to a throwaway key, for tests. */
+  secretBox?: SecretBox;
+  /** Server operators (ADMIN_EMAILS). Empty means the first account created. */
+  adminEmails?: readonly string[];
+  /** The address people reach the app at (PUBLIC_URL), for links in emails. */
+  publicUrl?: string | null;
 }
 
 interface Viewer {
