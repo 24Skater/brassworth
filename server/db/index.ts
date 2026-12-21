@@ -49,6 +49,13 @@ export async function migrate(client: Client): Promise<void> {
       created_at TEXT NOT NULL DEFAULT (current_timestamp)
     )`,
     `CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions (user_id)`,
+    `CREATE TABLE IF NOT EXISTS mfa_backup_codes (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      code_hash TEXT NOT NULL,
+      used_at TEXT
+    )`,
+    `CREATE INDEX IF NOT EXISTS mfa_backup_codes_user_idx ON mfa_backup_codes (user_id)`,
     `CREATE TABLE IF NOT EXISTS oidc_accounts (
       provider TEXT NOT NULL,
       subject TEXT NOT NULL,
@@ -232,6 +239,29 @@ export async function migrate(client: Client): Promise<void> {
     )`,
     `CREATE INDEX IF NOT EXISTS gear_profiles_org_idx ON gear_profiles (organization_id)`,
     `CREATE INDEX IF NOT EXISTS gear_profiles_model_idx ON gear_profiles (brand, model)`,
+    `CREATE TABLE IF NOT EXISTS email_settings (
+      id INTEGER PRIMARY KEY,
+      provider TEXT NOT NULL,
+      host TEXT NOT NULL,
+      port INTEGER NOT NULL,
+      secure INTEGER NOT NULL,
+      username TEXT NOT NULL DEFAULT '',
+      password_sealed TEXT,
+      from_address TEXT NOT NULL,
+      from_name TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL,
+      updated_by TEXT
+    )`,
+    `CREATE TABLE IF NOT EXISTS password_reset_tokens (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      token_hash TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      used_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (current_timestamp)
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS password_reset_tokens_hash_unique ON password_reset_tokens (token_hash)`,
+    `CREATE INDEX IF NOT EXISTS password_reset_tokens_user_idx ON password_reset_tokens (user_id)`,
   ];
 
   // Foreign keys are off by default in SQLite; the cascades above depend on it.
@@ -248,6 +278,16 @@ export async function migrate(client: Client): Promise<void> {
   await addColumnIfMissing(client, 'items', 'warranty_until', 'TEXT');
   await addColumnIfMissing(client, 'organizations', 'currency', 'TEXT');
   await addColumnIfMissing(client, 'users', 'must_change_password', 'INTEGER NOT NULL DEFAULT 0');
+  await addColumnIfMissing(client, 'users', 'mfa_secret_sealed', 'TEXT');
+  await addColumnIfMissing(client, 'users', 'mfa_pending_sealed', 'TEXT');
+  await addColumnIfMissing(client, 'users', 'mfa_enabled_at', 'TEXT');
+  await addColumnIfMissing(client, 'users', 'mfa_last_step', 'INTEGER');
+  if (await addColumnIfMissing(client, 'users', 'is_operator', 'INTEGER NOT NULL DEFAULT 0')) {
+    // Existing servers: the operator is whoever created the first account, as before.
+    await client.execute(
+      'UPDATE users SET is_operator = 1 WHERE rowid = (SELECT rowid FROM users ORDER BY created_at, rowid LIMIT 1)'
+    );
+  }
 }
 
 /**
@@ -263,10 +303,11 @@ async function addColumnIfMissing(
   table: string,
   column: string,
   definition: string
-): Promise<void> {
+): Promise<boolean> {
   const info = await client.execute(`PRAGMA table_info(${table})`);
   const present = info.rows.some((row) => row.name === column);
-  if (present) return;
+  if (present) return false;
 
   await client.execute(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  return true;
 }

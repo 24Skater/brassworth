@@ -1,11 +1,33 @@
 import { User, UserRole, Session } from '@/types';
 
+/** A password sign-in either finishes, fails, or stops for an authenticator code. */
+export type LoginResult =
+  | { user: User; error?: undefined; mfaToken?: undefined }
+  | { user: null; error: string; mfaToken?: undefined }
+  | { user: null; error?: undefined; mfaToken: string };
+
+export interface MfaLoginResult {
+  user: User | null;
+  error?: string;
+  /** The sign-in token is gone (expired, used up, or too many wrong codes): ask for the password again. */
+  restart?: boolean;
+}
+
+/** A failed code step. restart: the password must be entered again. */
+export class MfaSignInError extends Error {
+  constructor(
+    message: string,
+    readonly restart: boolean
+  ) {
+    super(message);
+    this.name = 'MfaSignInError';
+  }
+}
+
 export interface AuthProviderInterface {
-  login(
-    email: string,
-    password: string,
-    rememberMe?: boolean
-  ): Promise<{ user: User | null; error?: string }>;
+  login(email: string, password: string, rememberMe?: boolean): Promise<LoginResult>;
+  /** Finish a sign-in that stopped for a code: a current authenticator code or a backup code. */
+  completeMfaLogin(mfaToken: string, code: string): Promise<MfaLoginResult>;
   signup(
     email: string,
     password: string,

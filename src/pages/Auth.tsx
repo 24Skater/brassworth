@@ -12,6 +12,8 @@ import { PasswordStrengthIndicator } from '@/components/auth/PasswordStrengthInd
 import { validatePasswordStrength } from '@/lib/auth/passwordValidation';
 import { isLocked } from '@/lib/auth/rateLimiter';
 import { SsoSignIn } from '@/components/auth/SsoSignIn';
+import { ForgotPassword } from '@/components/auth/ForgotPassword';
+import { MfaCodeStep } from '@/components/auth/MfaCodeStep';
 
 const onServer = import.meta.env.VITE_STORAGE_PROVIDER === 'api';
 
@@ -22,6 +24,7 @@ export default function Auth() {
   const [passwordConfirm, setPasswordConfirm] = useState('');
   const [name, setName] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [mfaToken, setMfaToken] = useState<string | null>(null);
   const { login, signup } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -70,7 +73,11 @@ export default function Auth() {
       }
 
       if (isLogin) {
-        await login(email, password);
+        const challenge = await login(email, password);
+        if (challenge) {
+          setMfaToken(challenge.mfaToken);
+          return;
+        }
       } else {
         await signup(email, password, name);
       }
@@ -97,7 +104,18 @@ export default function Auth() {
           <CardDescription>Track your items, manage your property</CardDescription>
         </CardHeader>
         <CardContent>
+          {mfaToken && (
+            <MfaCodeStep
+              mfaToken={mfaToken}
+              onSignedIn={() => navigate('/dashboard')}
+              onRestart={() => {
+                setMfaToken(null);
+                setPassword('');
+              }}
+            />
+          )}
           <Tabs
+            hidden={mfaToken !== null}
             value={isLogin ? 'login' : 'signup'}
             onValueChange={(v) => setIsLogin(v === 'login')}
           >
@@ -131,6 +149,7 @@ export default function Auth() {
                   {isSubmitting ? 'Logging in...' : 'Login'}
                 </Button>
               </form>
+              {onServer && <ForgotPassword />}
               {onServer && <SsoSignIn />}
             </TabsContent>
             <TabsContent value="signup">

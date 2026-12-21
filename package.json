@@ -52,7 +52,8 @@
     "icons": "node scripts/icons/appIcons.mjs",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
-    "reset-password": "tsx server/cli/resetPassword.ts"
+    "reset-password": "tsx server/cli/resetPassword.ts",
+    "reset-mfa": "tsx server/cli/resetMfa.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.1",
@@ -99,6 +100,7 @@
     "input-otp": "^1.4.2",
     "lucide-react": "^0.462.0",
     "next-themes": "^0.3.0",
+    "nodemailer": "~10.6.8",
     "openid-client": "^6.8.8",
     "pdfjs-dist": "^5.4.394",
     "qrcode": "^1.5.4",
@@ -134,6 +136,7 @@
     "@testing-library/user-event": "^14.5.2",
     "@types/dompurify": "^3.0.5",
     "@types/node": "^22.16.5",
+    "@types/nodemailer": "~8.0.2",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^18.3.23",
     "@types/react-dom": "^18.3.7",

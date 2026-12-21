@@ -107,11 +107,17 @@ describe('login rate limit', () => {
 describe('closed sign-up', () => {
   it('lets the first account in, then refuses with 403', async () => {
     await build({ allowSignup: false });
-    expect(await (await app.request('/api/auth/config')).json()).toEqual({ signupOpen: true });
+    expect(await (await app.request('/api/auth/config')).json()).toEqual({
+      signupOpen: true,
+      passwordResetByEmail: false,
+    });
 
     await signUp('owner@example.com');
 
-    expect(await (await app.request('/api/auth/config')).json()).toEqual({ signupOpen: false });
+    expect(await (await app.request('/api/auth/config')).json()).toEqual({
+      signupOpen: false,
+      passwordResetByEmail: false,
+    });
     const res = await app.request('/api/auth/signup', {
       method: 'POST',
       headers: JSON_HEADERS,

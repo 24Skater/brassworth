@@ -19,6 +19,7 @@ const PAGE_TITLES: Array<[string, string]> = [
   ['/report', 'Inventory report'],
   ['/settings', 'Settings'],
   ['/privacy', 'Privacy & data'],
+  ['/reset-password', 'Reset password'],
 ];
 
 export function titleFor(pathname: string): string {

@@ -4,11 +4,20 @@ import { secureHeaders } from 'hono/secure-headers';
 import { bodyLimit } from 'hono/body-limit';
 import { csrf } from 'hono/csrf';
 import { getConnInfo } from '@hono/node-server/conninfo';
-import { and, eq, inArray, ne } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { z } from 'zod';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { Database } from './db';
-import { memberships, oidcAccounts, organizations, sessions, userRoles, users } from './db/schema';
+import { createSecretBox, type SecretBox } from './auth/secretBox';
+import {
+  memberships,
+  oidcAccounts,
+  organizations,
+  passwordResetTokens,
+  sessions,
+  userRoles,
+  users,
+} from './db/schema';
 import { hashPassword, ServerBusyError, verifyPassword } from './auth/password';
 import {
   buildClearedSessionCookie,
@@ -39,6 +48,13 @@ import {
 } from './auth/oidc';
 import { authorizationCodeGrant } from 'openid-client';
 import { MINUTE, RateLimiter, tooManyAttemptsMessage } from './auth/rateLimit';
+import { isAdminEmail, isOperator, noAccountsYet } from './auth/operator';
+import { createMailService, createSmtpMailer, type CreateMailer } from './email/mail';
+import { sendSecurityNotice } from './email/notices';
+import { registerEmailRoutes } from './routes/email';
+import { registerPasswordResetRoutes } from './routes/passwordReset';
+import { MfaChallenges } from './auth/mfa';
+import { registerMfaRoutes } from './routes/mfa';
 
 const MB = 1024 * 1024;
 const DEFAULT_BODY_LIMIT = 1 * MB;
@@ -59,13 +75,26 @@ export interface AppOptions {
   allowSignup?: boolean;
   /** Read the client IP from X-Forwarded-For. Only behind a proxy that sets it. */
   trustProxy?: boolean;
+  /** Encrypts secrets kept in the database. Defaults to a throwaway key, for tests. */
+  secretBox?: SecretBox;
+  /** Server operators (ADMIN_EMAILS). Empty means the first account created. */
+  adminEmails?: readonly string[];
+  /** The address people reach the app at (PUBLIC_URL), for links in emails. */
+  publicUrl?: string | null;
+  /** Builds the SMTP transport. Tests pass a fake that records messages. */
+  createMailer?: CreateMailer;
+  /** The clock for authenticator codes and their sign-in step. Injectable for tests. */
+  now?: () => number;
 }
 
-interface Viewer {
+export interface Viewer {
   id: string;
   email: string;
   name: string;
   mustChangePassword: boolean;
+  /** False for accounts that only sign in through an identity provider. */
+  hasPassword: boolean;
+  mfaEnabled: boolean;
 }
 
 /**
@@ -79,10 +108,14 @@ const ALLOWED_BEFORE_PASSWORD_CHANGE = new Set([
   'POST /api/auth/password',
   'POST /api/auth/logout',
   'POST /api/auth/login',
+  'POST /api/auth/login/mfa',
   'POST /api/auth/signup',
+  'POST /api/auth/forgot',
+  'POST /api/auth/reset',
 ]);
 
-type Env = { Variables: { viewer: Viewer | null } };
+export type Env = { Variables: { viewer: Viewer | null } };
+export type AppEnv = Env;
 
 const credentials = z.object({
   email: z.string().trim().min(3).max(320).email(),
@@ -123,6 +156,11 @@ export function createApp({
   postLoginRedirect = '/dashboard',
   allowSignup = true,
   trustProxy = false,
+  secretBox = createSecretBox(randomBytes(32)),
+  adminEmails = [],
+  publicUrl = null,
+  createMailer = createSmtpMailer,
+  now = Date.now,
 }: AppOptions) {
   const app = new Hono<Env>();
   const oidcSettings = oidc === undefined ? readOidcSettings() : oidc;
@@ -132,7 +170,9 @@ export function createApp({
   const loginIpLimiter = new RateLimiter(20, 15 * MINUTE);
   const signupLimiter = new RateLimiter(10, 60 * MINUTE);
   const passwordLimiter = new RateLimiter(5, 15 * MINUTE);
+  const mfaChallenges = new MfaChallenges(now);
   const logEvents = process.env.NODE_ENV !== 'test';
+  const mail = createMailService(db, secretBox, createMailer);
 
   const clientIp = (c: Context): string => {
     if (trustProxy) {
@@ -255,6 +295,8 @@ export function createApp({
         email: users.email,
         name: users.name,
         mustChangePassword: users.mustChangePassword,
+        passwordHash: users.passwordHash,
+        mfaSecretSealed: users.mfaSecretSealed,
       })
       .from(sessions)
       .innerJoin(users, eq(users.id, sessions.userId))
@@ -274,6 +316,8 @@ export function createApp({
       email: row.email,
       name: row.name,
       mustChangePassword: row.mustChangePassword,
+      hasPassword: row.passwordHash !== null,
+      mfaEnabled: row.mfaSecretSealed !== null,
     });
     return next();
   });
@@ -343,7 +387,12 @@ export function createApp({
     return !anyone;
   };
 
-  app.get('/api/auth/config', async (c) => c.json({ signupOpen: await signupOpen() }));
+  app.get('/api/auth/config', async (c) =>
+    c.json({
+      signupOpen: await signupOpen(),
+      passwordResetByEmail: Boolean(publicUrl) && (await mail.configured()),
+    })
+  );
 
   app.post('/api/auth/signup', async (c) => {
     const ip = clientIp(c);
@@ -372,7 +421,10 @@ export function createApp({
       .from(users)
       .where(eq(users.email, email))
       .limit(1);
-    if (existing) {
+    const first = await noAccountsYet(db);
+    // An ADMIN_EMAILS address can only be claimed by the first account: anyone
+    // else signing up with it would become an operator. Same reply as a taken address.
+    if (existing || (!first && isAdminEmail(adminEmails, email))) {
       // Deliberately the same wording a caller cannot use to enumerate accounts
       // beyond what a signup form inevitably reveals.
       return c.json({ error: 'That email address is already registered.' }, 409);
@@ -384,15 +436,14 @@ export function createApp({
       email,
       name: parsed.data.name,
       passwordHash: await hashPassword(parsed.data.password),
+      isOperator: first,
     });
 
     const token = await startSession(userId);
     c.header('Set-Cookie', buildSessionCookie(token, cookieOptions()));
     logAuth(c, 'signup', { userId, email });
-    return c.json(
-      { user: { id: userId, email, name: parsed.data.name, mustChangePassword: false } },
-      201
-    );
+    const user = { id: userId, email, name: parsed.data.name, mustChangePassword: false };
+    return c.json({ user: { ...user, hasPassword: true, mfaEnabled: false } }, 201);
   });
 
   app.post('/api/auth/login', async (c) => {
@@ -423,17 +474,25 @@ export function createApp({
     }
 
     loginLimiter.clear(limitKey);
-    const token = await startSession(user.id);
-    c.header('Set-Cookie', buildSessionCookie(token, cookieOptions()));
-    logAuth(c, 'login', { userId: user.id, email: user.email });
-    return c.json({
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        mustChangePassword: user.mustChangePassword,
-      },
-    });
+    if (user.mfaSecretSealed) {
+      // The password was right but is not enough: no session until the code step.
+      logAuth(c, 'login_mfa_required', { userId: user.id, email: user.email });
+      return c.json({ mfaRequired: true, mfaToken: mfaChallenges.issue(user.id) });
+    }
+    return completeSignIn(c, user);
+  });
+
+  registerMfaRoutes(app, {
+    db,
+    secretBox,
+    now,
+    challenges: mfaChallenges,
+    passwordLimiter,
+    clientIp,
+    rateLimited,
+    logAuth,
+    completeSignIn,
+    notify: (kind, user) => void sendSecurityNotice(mail, kind, user, publicUrl),
   });
 
   app.post('/api/auth/logout', async (c) => {
@@ -446,10 +505,10 @@ export function createApp({
     return c.json({ ok: true });
   });
 
-  app.get('/api/auth/me', (c) => {
+  app.get('/api/auth/me', async (c) => {
     const viewer = c.get('viewer');
     if (!viewer) return c.json({ error: 'Not signed in.' }, 401);
-    return c.json({ user: viewer });
+    return c.json({ user: { ...viewer, isOperator: await isOperator(db, adminEmails, viewer) } });
   });
 
   app.patch('/api/auth/me', async (c) => {
@@ -506,8 +565,14 @@ export function createApp({
     await db
       .delete(sessions)
       .where(and(eq(sessions.userId, viewer.id), ne(sessions.tokenHash, hashSessionToken(token))));
+    // A reset link sent before the change must not undo it.
+    await db
+      .update(passwordResetTokens)
+      .set({ usedAt: new Date().toISOString() })
+      .where(and(eq(passwordResetTokens.userId, viewer.id), isNull(passwordResetTokens.usedAt)));
 
     logAuth(c, 'password_changed', { userId: viewer.id });
+    void sendSecurityNotice(mail, 'password-changed', viewer, publicUrl);
     return c.json({ ok: true });
   });
 
@@ -604,6 +669,20 @@ export function createApp({
     return c.json({ ok: true });
   });
 
+  const authRouteDeps = {
+    db,
+    secretBox,
+    mail,
+    adminEmails,
+    publicUrl,
+    passwordLimiter,
+    clientIp,
+    rateLimited,
+    logAuth,
+  };
+  registerPasswordResetRoutes(app, authRouteDeps);
+  registerEmailRoutes(app, authRouteDeps);
+
   // --- Sign-in through an identity provider ---
   //
   // Absent unless configured. A self-hoster who wants local accounts only never
@@ -662,13 +741,18 @@ export function createApp({
 
     const [byEmail] = identity.email
       ? await db
-          .select({ id: users.id })
+          .select({ id: users.id, mfaSecretSealed: users.mfaSecretSealed })
           .from(users)
           .where(eq(users.email, identity.email))
           .limit(1)
       : [];
 
-    const outcome = decideLink(identity, link?.userId ?? null, byEmail?.id ?? null);
+    const outcome = decideLink(
+      identity,
+      link?.userId ?? null,
+      byEmail?.id ?? null,
+      Boolean(byEmail?.mfaSecretSealed)
+    );
 
     if (outcome.action === 'refuse') {
       return c.json({ error: outcome.reason }, 403);
@@ -676,8 +760,13 @@ export function createApp({
 
     let userId: string;
     if (outcome.action === 'create') {
+      const first = await noAccountsYet(db);
+      if (!first && outcome.email && isAdminEmail(adminEmails, outcome.email)) {
+        return c.json({ error: 'That email address is reserved on this server.' }, 403);
+      }
       userId = randomUUID();
       await db.insert(users).values({
+        isOperator: first,
         id: userId,
         // A provider that sends no address still gets a usable local record.
         email: outcome.email ?? `${identity.subject}@${oidcSettings.provider}.local`,
@@ -961,6 +1050,22 @@ export function createApp({
 
     return c.json({ ok: true, count: parsed.data.length });
   });
+
+  async function completeSignIn(c: Context, user: typeof users.$inferSelect) {
+    const token = await startSession(user.id);
+    c.header('Set-Cookie', buildSessionCookie(token, cookieOptions()));
+    logAuth(c, 'login', { userId: user.id, email: user.email });
+    return c.json({
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        mustChangePassword: user.mustChangePassword,
+        hasPassword: user.passwordHash !== null,
+        mfaEnabled: user.mfaSecretSealed !== null,
+      },
+    });
+  }
 
   function cookieOptions() {
     return { secure: secureCookies, maxAgeSeconds: SESSION_TTL_HOURS * 60 * 60 };

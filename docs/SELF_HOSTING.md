@@ -20,15 +20,15 @@ This page owns the environment variables. Backup and restore live in
 | Optional single sign-on           | OIDC with PKCE, off unless you configure it.                                                                                   |
 | Optional vendor catalogue         | A server-held API key for a gear catalogue feed, off unless you configure it.                                                  |
 
-| You do not get     | Why it matters                                                                                                                           |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| HTTPS              | The container speaks plain HTTP on 3000. Terminate TLS in your own proxy. See [Putting it behind HTTPS](#putting-it-behind-https).       |
-| A published image  | Nothing is pushed to a registry. You clone the repository and build locally.                                                             |
-| Invitations        | There is no route to add a second person to a property yet. Treat server mode as single-user with a real boundary.                       |
-| Self-service reset | There is no email, so no "forgot password" link. You reset passwords from the server; see [Resetting a password](#resetting-a-password). |
-| File storage       | Photos and documents are embedded in records as `data:` URLs, not written to disk as files. A few photos make records large.             |
-| Automatic backups  | Nothing is backed up for you. See [Backup and restore](./BACKUP.md).                                                                     |
-| Price watching     | `PRICE_WATCH_ENABLED` is read by the checker but no route calls it. It does nothing today.                                               |
+| You do not get     | Why it matters                                                                                                                                             |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| HTTPS              | The container speaks plain HTTP on 3000. Terminate TLS in your own proxy. See [Putting it behind HTTPS](#putting-it-behind-https).                         |
+| A published image  | Nothing is pushed to a registry. You clone the repository and build locally.                                                                               |
+| Invitations        | There is no route to add a second person to a property yet. Treat server mode as single-user with a real boundary.                                         |
+| Self-service reset | Off until you set up [email](#email) and `PUBLIC_URL`. Without them there is no "forgot password" link; see [Resetting a password](#resetting-a-password). |
+| File storage       | Photos and documents are embedded in records as `data:` URLs, not written to disk as files. A few photos make records large.                               |
+| Automatic backups  | Nothing is backed up for you. See [Backup and restore](./BACKUP.md).                                                                                       |
+| Price watching     | `PRICE_WATCH_ENABLED` is read by the checker but no route calls it. It does nothing today.                                                                 |
 
 ---
 
@@ -167,6 +167,17 @@ is disabled entirely and the OIDC routes answer 404 rather than half-working.
 
 See [Gear catalogue](./CATALOGUE.md) for the document format.
 
+### Email and secrets
+
+| Variable       | Required        | Default             | What it does                                                                                                                                                      |
+| -------------- | --------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ADMIN_EMAILS` | No              | unset               | Comma-separated addresses of existing accounts that may configure email. Unset means the first account ever created; nobody once that account is deleted.         |
+| `PUBLIC_URL`   | For reset links | unset               | The address people reach Brassworth at, such as `https://inventory.example.com`. Reset links are built from this alone. Unset, no reset link is sent.             |
+| `APP_SECRET`   | No              | a `secret.key` file | At least 32 characters. Derives the key that encrypts the mail password in the database. Unset, a random key is written once to `secret.key` beside the database. |
+
+The mail server itself is not an environment variable; it is set in the app.
+See [Email](#email).
+
 ### Reserved
 
 | Variable              | Status                                                                                           |
@@ -199,6 +210,53 @@ and `SETGID`, which it needs to bind 80/443 and drop to its worker user), a
 memory limit (`MEM_LIMIT`, default `512m` for the app) and a process limit.
 
 ---
+
+## Email
+
+Brassworth can send three kinds of email: a test message, a password reset link
+when someone uses "Forgot password?", and a security notice when a password is
+changed or reset. Nothing else is ever sent, and nothing is sent until an
+operator sets it up.
+
+1. **Decide who the operator is.** Set `ADMIN_EMAILS` to the address of an
+   account that already exists, or leave it unset and the first account created
+   is the operator. Being an admin of a property does not make someone an
+   operator. A listed address cannot be signed up for once the first account
+   exists, so a stranger cannot claim it. If the first account is deleted, no one
+   is promoted in its place: set `ADMIN_EMAILS` to choose a new operator.
+2. **Set `PUBLIC_URL`** to the address people use to reach Brassworth. Reset
+   links point there and nowhere else; the server never builds a link from the
+   request's `Host` header, which a stranger controls. Without `PUBLIC_URL` the
+   "Forgot password?" link stays hidden.
+3. **Sign in as the operator** and open **Settings → Account → Email**. Pick
+   your provider; host, port and TLS fill themselves in, with notes on what
+   username and password that provider expects. Saving and sending a test
+   email ask for your own password again.
+4. **Send a test email.** It goes to your own address. If the server cannot be
+   reached the page says so in general terms; the detail is in the server log
+   (`docker logs brassworth`).
+
+Presets: Gmail, Zoho Mail, iCloud Mail, Fastmail, SendGrid, Mailgun, Postmark,
+Amazon SES, Brevo, Resend and Custom SMTP.
+
+- **Gmail** needs 2-Step Verification on and an
+  [app password](https://myaccount.google.com/apppasswords); your normal
+  password is refused. iCloud and Fastmail work the same way with their own
+  app-specific passwords.
+- **Microsoft 365 and Outlook.com** are not offered. Microsoft has retired
+  password sign-in for SMTP, so a preset would only ever fail. Send through a
+  relay provider such as SendGrid, Brevo or Resend instead, or use Custom SMTP
+  pointed at a Microsoft 365 connector.
+
+**Where the mail password lives.** It is stored in the database encrypted with
+a key from `APP_SECRET`, or, if that is unset, from a `secret.key` file written
+beside the database on first start. Be honest with yourself about what that
+buys: `secret.key` sits in the same data volume, so every backup of the volume
+carries both the database and the key. It protects a copy of the database file
+taken on its own, not a copy of the whole volume. Set `APP_SECRET` (kept in
+your `.env` or a secret manager, not the volume) if you want the key elsewhere.
+Lose the key and the saved mail password can no longer be read; enter it again
+in Settings. The password is never sent back to the browser.
 
 ## Secure cookies and plain HTTP
 
@@ -424,6 +482,60 @@ changing `OIDC_ISSUER` needs a restart.
 
 ---
 
+## Two-step sign-in
+
+Anyone with a password on a server install can add a second step to signing in:
+a six-digit code from an authenticator app on their phone. It is optional, and
+each person turns it on for themselves under **Settings → Account → Two-step
+sign-in**. Nothing forces it on.
+
+It is the standard time-based code (TOTP, RFC 6238: SHA-1, six digits, a new
+code every 30 seconds), so any authenticator app works: Google Authenticator,
+Microsoft Authenticator, 1Password, Bitwarden, Authy and the rest. Setting it up
+shows a QR code to scan and the same key as text for typing in, then asks for a
+code and the current password to confirm.
+
+- **Backup codes.** Turning it on shows ten single-use backup codes, once, with
+  Copy and Download buttons. Each signs in once in place of an app code. New
+  codes can be made at any time from the same card, which retires the old set.
+  Only a hash of each is stored.
+- **Single sign-on accounts** do not see the card. Their identity provider owns
+  their second factor.
+- **Signing in** asks for the password first, then the code. Five wrong codes
+  end that attempt and hold the account's code step for 15 minutes.
+- **A code works once.** A code already used to sign in cannot be used again,
+  even within its 30 seconds.
+- **The phone's clock matters.** Codes one step either side of the server's
+  time are accepted; beyond that, set the phone (and the server) to automatic
+  time.
+
+### Lost phone and lost backup codes
+
+As the operator, turn it off for them on the server:
+
+```bash
+docker exec brassworth npm run reset-mfa -- someone@example.com
+```
+
+It deletes their authenticator secret and backup codes and signs them out
+everywhere. They then sign in with their password alone and can set it up again.
+Resetting a password with `reset-password` does **not** turn two-step sign-in
+off, so a reset password still needs the code; run both if both are lost.
+
+### Where the secret is kept
+
+Each authenticator secret is encrypted (AES-256-GCM) before it is written to the
+database. The key comes from `APP_SECRET` when it is set (at least 32
+characters). Otherwise the server creates a random key once, in `secret.key`
+beside the database in the data volume.
+
+Be honest with yourself about what that file protects: `secret.key` sits in the
+same volume as the database, so it travels with every backup of that volume. It
+keeps the secrets safe in a copy of the database file taken on its own, not in a
+copy of the whole volume. To keep the key elsewhere, set `APP_SECRET` from your
+secret store. Either way, keep the key: without it, everyone with two-step
+sign-in on needs a `reset-mfa`.
+
 ## Health checks and logs
 
 | Command                                                       | What it tells you                             |
@@ -565,8 +677,15 @@ password as described in [Resetting a password](#resetting-a-password).
 
 ### Resetting a password
 
-There is no email, so nobody can reset their own forgotten password. As the
-operator, run this on the server:
+When [email](#email) is set up and `PUBLIC_URL` is set, the sign-in page shows
+"Forgot password?". Whoever uses it gets the same answer whether or not the
+address has an account. If it does, and the account has a password, a link
+valid for 30 minutes is emailed; using it sets a new password, signs that person
+out everywhere, and sends them back to sign in. Each link works once, and asking
+again cancels the previous one.
+
+Without email, nobody can reset their own forgotten password. As the operator,
+run this on the server:
 
 ```bash
 docker exec brassworth npm run reset-password -- someone@example.com
@@ -578,6 +697,10 @@ replaced by a "Choose a new password" screen, and the server refuses everything
 except changing it or signing out, until they pick a different password. It refuses accounts that sign in through your identity
 provider, which have no password. Use the container name from `docker ps` if
 yours is not `brassworth`.
+
+A reset password does not switch off [two-step sign-in](#two-step-sign-in). For
+someone who has also lost their authenticator app and backup codes, run
+`npm run reset-mfa` the same way.
 
 This is a command rather than a button on purpose: property admins cannot reset
 each other's passwords over the web, so one property's admin can never take over
