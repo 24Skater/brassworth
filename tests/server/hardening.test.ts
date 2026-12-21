@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { createApp, type AppOptions } from '../../server/app';
 import { createDatabase, migrate, type Database } from '../../server/db';
-import { memberships, organizations, sessions } from '../../server/db/schema';
+import { memberships, organizations, sessions, users } from '../../server/db/schema';
 import { RateLimiter } from '../../server/auth/rateLimit';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -20,12 +20,14 @@ const PASSWORD = 'correct horse battery staple';
 const JSON_HEADERS = { 'content-type': 'application/json' };
 
 let db: Database;
+let client: ReturnType<typeof createDatabase>['client'];
 let app: ReturnType<typeof createApp>;
 
 async function build(options: Partial<AppOptions> = {}) {
   const created = createDatabase(':memory:');
   await migrate(created.client);
   db = created.db;
+  client = created.client;
   app = createApp({ db, ...options });
 }
 
@@ -318,5 +320,24 @@ describe('DELETE /api/auth/me', () => {
     expect(await db.select().from(organizations).where(eq(organizations.id, orgId))).toHaveLength(
       1
     );
+  });
+
+  it('rolls everything back when a delete fails partway', async () => {
+    const { cookie, id } = await signUp('half@example.com');
+    const orgId = await createOrg(cookie, 'Half shed');
+    // The solo property is deleted first; then the user row refuses to go.
+    await client.execute(
+      "CREATE TRIGGER block_user_delete BEFORE DELETE ON users BEGIN SELECT RAISE(ABORT, 'boom'); END"
+    );
+
+    const res = await deleteAccount(cookie, PASSWORD);
+    expect(res.status).toBe(500);
+
+    expect(await db.select().from(users).where(eq(users.id, id))).toHaveLength(1);
+    expect(await db.select().from(organizations).where(eq(organizations.id, orgId))).toHaveLength(
+      1
+    );
+    expect(await db.select().from(memberships).where(eq(memberships.userId, id))).toHaveLength(1);
+    expect((await app.request('/api/auth/me', { headers: { cookie } })).status).toBe(200);
   });
 });
