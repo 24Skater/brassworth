@@ -12,6 +12,8 @@ interface RoleSelectProps {
   value: UserRole;
   onChange: (role: UserRole) => void;
   disabled?: boolean;
+  /** The roles on offer. Every role by default. */
+  roles?: UserRole[];
   /** Ties the trigger to a visible <Label htmlFor>. */
   id?: string;
   /** Names the trigger when there is no visible label. */
@@ -24,6 +26,7 @@ export function RoleSelect({
   value,
   onChange,
   disabled,
+  roles = ALL_ROLES,
   id,
   'aria-label': ariaLabel,
 }: RoleSelectProps) {
@@ -33,7 +36,7 @@ export function RoleSelect({
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        {ALL_ROLES.map((role) => (
+        {roles.map((role) => (
           <SelectItem key={role} value={role}>
             <div className="flex flex-col">
               <span className="font-medium">{getRoleLabel(role)}</span>

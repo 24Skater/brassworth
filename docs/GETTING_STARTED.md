@@ -23,9 +23,8 @@ Two things worth knowing before you pick:
 - **Local-first is a privacy feature, not a security boundary.** Anyone who can
   open that browser profile can read or change everything, sign-in screen or
   not. See [Security](../SECURITY.md).
-- **Server mode is still single-person per property.** The permission model is
-  built and enforced, but there is no route yet to add a second member to a
-  property, and the invite button reports itself unavailable.
+- **Sharing with other people needs server mode.** There an admin invites
+  someone with a link, and the server enforces what each role may do.
 
 You are not locked in. Both modes read and write the same backup format, so
 starting local and moving to a server later is an export and an import —

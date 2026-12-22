@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -27,6 +27,9 @@ export default function Auth() {
   const [mfaToken, setMfaToken] = useState<string | null>(null);
   const { login, signup } = useAuth();
   const navigate = useNavigate();
+  // Someone who came from an invite link goes back to it once signed in.
+  const invite = (useLocation().state as { invite?: string } | null)?.invite;
+  const goOn = () => (invite ? navigate('/invite', { state: { invite } }) : navigate('/dashboard'));
   const { toast } = useToast();
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -81,7 +84,7 @@ export default function Auth() {
       } else {
         await signup(email, password, name);
       }
-      navigate('/dashboard');
+      goOn();
     } catch (error) {
       toast({
         title: 'Error',
@@ -107,7 +110,7 @@ export default function Auth() {
           {mfaToken && (
             <MfaCodeStep
               mfaToken={mfaToken}
-              onSignedIn={() => navigate('/dashboard')}
+              onSignedIn={goOn}
               onRestart={() => {
                 setMfaToken(null);
                 setPassword('');
@@ -151,6 +154,11 @@ export default function Auth() {
               </form>
               {onServer && <ForgotPassword />}
               {onServer && <SsoSignIn />}
+              {invite && (
+                <p className="mt-4 text-sm text-muted-foreground">
+                  Sign in to join. If you use single sign-on, open the invite link again afterwards.
+                </p>
+              )}
             </TabsContent>
             <TabsContent value="signup">
               <form onSubmit={handleSubmit} className="space-y-4">

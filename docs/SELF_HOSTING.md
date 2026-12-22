@@ -24,7 +24,6 @@ This page owns the environment variables. Backup and restore live in
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | HTTPS              | The container speaks plain HTTP on 3000. Terminate TLS in your own proxy. See [Putting it behind HTTPS](#putting-it-behind-https).                         |
 | A published image  | Nothing is pushed to a registry. You clone the repository and build locally.                                                                               |
-| Invitations        | There is no route to add a second person to a property yet. Treat server mode as single-user with a real boundary.                                         |
 | Self-service reset | Off until you set up [email](#email) and `PUBLIC_URL`. Without them there is no "forgot password" link; see [Resetting a password](#resetting-a-password). |
 | File storage       | Photos and documents are embedded in records as `data:` URLs, not written to disk as files. A few photos make records large.                               |
 | Automatic backups  | Nothing is backed up for you. See [Backup and restore](./BACKUP.md).                                                                                       |
@@ -629,6 +628,8 @@ does not make an install compliant with any law.
 - **Use HTTPS and set `COOKIE_SECURE=true`.**
 - **Consider `ALLOW_SIGNUP=false`** on any install reachable from the internet, once
   your own accounts exist.
+  Invite links still create accounts then, and any property admin can make them. Set
+  `PUBLIC_URL` so the links use an address other people can open.
 - **Set `TRUST_PROXY=true`** if you run behind a reverse proxy, or rate limits will
   count every visitor as the proxy.
 - **Take care with minors.** If you record anyone under 18, restrict who sees it.

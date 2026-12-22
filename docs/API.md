@@ -421,7 +421,31 @@ at all it returns an empty array rather than `401`. `/api/users` does the same j
 distinct `{ id, email, name, createdAt }`. Password hashes never leave the server, not even to
 an admin. Returning every row in the table would let any account enumerate the whole install.
 
-Both are read-only. There is no `POST /api/memberships`; see [Known gaps](#known-gaps).
+Both are read-only. People are added by accepting an invite.
+
+### Invites and members
+
+| Method | Path                               | Guard            | Does                                |
+| ------ | ---------------------------------- | ---------------- | ----------------------------------- |
+| GET    | `/api/orgs/:orgId/invites`         | `canManageUsers` | List invites that can still be used |
+| POST   | `/api/orgs/:orgId/invites`         | `canManageUsers` | Create one: `{ role, email? }`      |
+| DELETE | `/api/orgs/:orgId/invites/:id`     | `canManageUsers` | Cancel one                          |
+| POST   | `/api/invites/preview`             | none             | `{ token }`: what the link is for   |
+| POST   | `/api/invites/accept`              | session          | `{ token }`: join the property      |
+| PATCH  | `/api/orgs/:orgId/members/:userId` | `canManageUsers` | Change a role: `{ role }`           |
+| DELETE | `/api/orgs/:orgId/members/:userId` | `canManageUsers` | Remove someone from the property    |
+
+Creating an invite returns `201 { id, token, url, emailed }`. The token is not stored, only its
+SHA-256, so it cannot be shown again. `url` is null without `PUBLIC_URL`. The role is `MANAGER`,
+`CONTRIBUTOR` or `VIEWER`. An invite works once, for seven days, and only while its creator is
+still an admin; anything else gets `404`. Any account may accept, whatever address the invite was
+sent to. Someone who is already a member keeps their role and the invite stays unused.
+
+`POST /api/auth/signup` also takes `invite`, the token. The account and the membership are created
+together, even with `ALLOW_SIGNUP=false`.
+
+Demoting or removing the last admin returns `409`. Creating invites is limited to 20 an hour per
+person, and wrong tokens are rate limited.
 
 ---
 
@@ -508,14 +532,9 @@ validated. A caller without permission therefore never learns whether their body
 
 Stated plainly, because building against this API without knowing them wastes a day.
 
-**There is no route to add another member to a property.** `POST /api/orgs` inserts exactly one
-membership, for the creator. `/api/memberships` is GET-only. The browser provider has
-`createMembership` and `deleteMembership` methods that call `POST /api/memberships` and
-`DELETE /api/memberships/:id`, and neither route exists on the server -- those calls fall
-through to the not-found handler and get `404 {"error":"Not found."}`. **Multi-user sharing is
-therefore not usable in server mode today.** Writing a row into the `user-roles` collection does
-not help: `requireOrgAccess` reads `memberships.role`, and `user_roles` is a mirror with no
-authority. See [DATA_MODEL.md](./DATA_MODEL.md#design-decisions).
+**The `user-roles` collection grants nothing.** `requireOrgAccess` reads `memberships.role`, and
+`user_roles` is a mirror with no authority. Use the
+[member routes](#invites-and-members). See [DATA_MODEL.md](./DATA_MODEL.md#design-decisions).
 
 **Password reset needs email.** Without a configured mail server and `PUBLIC_URL`, nobody can
 reset their own password; the operator runs `npm run reset-password` on the server instead.

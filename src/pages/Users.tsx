@@ -1,44 +1,33 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { User } from '@/types';
 import { useAuth } from '@/contexts/AuthContext';
 import { useRoles } from '@/contexts/RolesContext';
 import { useOrganization } from '@/contexts/OrganizationContext';
+import { hasPermission } from '@/lib/auth/permissions';
 import { Navigation } from '@/components/Navigation';
-import { UserCard } from '@/components/users/UserCard';
-import { InviteUserDialog } from '@/components/users/InviteUserDialog';
+import { MemberList } from '@/components/users/MemberList';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
 
 export default function Users() {
   const navigate = useNavigate();
-  const { user, listUsers } = useAuth();
-  const { hasPermission, getUserRole } = useRoles();
-  const { currentOrg } = useOrganization();
-  const [users, setUsers] = useState<User[]>([]);
+  const { user, isLoading } = useAuth();
+  const { getUserRole } = useRoles();
+  const { currentOrg, isLoaded } = useOrganization();
+  // Looked up here, not through usePermission, which only catches up a render later:
+  // opening this page directly would send an admin away.
+  const role = user && currentOrg && getUserRole(user.id, currentOrg.id);
+  const canManage = hasPermission(role, 'canManageUsers');
 
   useEffect(() => {
-    if (!user) {
-      navigate('/auth');
-      return;
-    }
+    if (isLoading) return;
+    if (!user) navigate('/auth');
+    else if (!isLoaded) return;
+    else if (!currentOrg) navigate('/organizations');
+    else if (!canManage) navigate('/dashboard');
+  }, [user, isLoading, isLoaded, currentOrg, canManage, navigate]);
 
-    if (!currentOrg) {
-      navigate('/organizations');
-      return;
-    }
-
-    if (!hasPermission('canManageUsers')) {
-      navigate('/dashboard');
-      return;
-    }
-
-    // Load users
-    const allUsers = listUsers();
-    setUsers(allUsers);
-  }, [user, currentOrg, navigate, hasPermission, listUsers]);
-
-  if (!user || !currentOrg) {
+  if (!user || !currentOrg || !canManage) {
     return null;
   }
 
@@ -51,31 +40,12 @@ export default function Users() {
             <ArrowLeft className="h-4 w-4 mr-2" />
             Back to Dashboard
           </Button>
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-3xl font-bold text-foreground">User Management</h1>
-              <p className="text-muted-foreground mt-1">
-                Manage users and their roles for {currentOrg.name}
-              </p>
-            </div>
-            <InviteUserDialog />
-          </div>
+          <h1 className="text-3xl font-bold text-foreground">User Management</h1>
+          <p className="text-muted-foreground mt-1">
+            Manage users and their roles for {currentOrg.name}
+          </p>
         </div>
-
-        <div className="space-y-4">
-          {users.length === 0 ? (
-            <div className="text-center py-12">
-              <p className="text-muted-foreground">
-                No users found. Invite your first user to get started.
-              </p>
-            </div>
-          ) : (
-            users.map((usr) => {
-              const role = getUserRole(usr.id, currentOrg.id);
-              return <UserCard key={usr.id} user={usr} userRole={role} />;
-            })
-          )}
-        </div>
+        <MemberList organization={currentOrg} />
       </div>
     </div>
   );

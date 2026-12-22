@@ -31,7 +31,9 @@ export interface AuthProviderInterface {
   signup(
     email: string,
     password: string,
-    name: string
+    name: string,
+    /** An invite link's token. Server installs only. */
+    invite?: string
   ): Promise<{ user: User | null; error?: string }>;
   logout(): Promise<void>;
   getCurrentUser(): User | null;

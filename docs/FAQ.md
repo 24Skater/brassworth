@@ -139,15 +139,12 @@ carries items only. See [Backup](./BACKUP.md).
 
 ### Can several people use it?
 
-Not usefully yet, and this is worth being blunt about.
+Yes, in server mode. An admin makes an invite link under Users and sends it; see
+[Inviting people](./USER_GUIDE.md#inviting-people). Roles are enforced by the server on
+every request.
 
-Local-first mode has multiple accounts and four roles, but no security boundary — it
+Local-first mode has multiple accounts and four roles too, but no security boundary — it
 decides what to draw, not what is permitted.
-
-Server mode has a real boundary, but **there is currently no route to add a second
-member to a property**, and the invite action reports itself unavailable. Until that
-lands, treat server mode as single-user with real security rather than a way to share
-gear with a crew.
 
 ### What can each role do?
 

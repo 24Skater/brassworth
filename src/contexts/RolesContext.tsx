@@ -2,6 +2,8 @@ import { createContext, useContext, useState, useEffect, ReactNode } from 'react
 import { UserRole } from '@/types';
 import { createRoleProvider } from '@/lib/auth';
 import { Permission, hasPermission as checkPermission } from '@/lib/auth/permissions';
+import { changeMemberRole } from '@/lib/members/api';
+import { isApiStorageTier } from '@/lib/storage';
 import { useOrganization } from './OrganizationContext';
 import { useAuth } from './AuthContext';
 
@@ -9,7 +11,7 @@ interface RolesContextType {
   userRole: UserRole | null;
   hasPermission: (permission: Permission) => boolean;
   getUserRole: (userId: string, organizationId: string) => UserRole | null;
-  setUserRole: (userId: string, organizationId: string, role: UserRole) => void;
+  setUserRole: (userId: string, organizationId: string, role: UserRole) => Promise<void>;
   removeUserRole: (userId: string, organizationId: string) => void;
   getUserRolesInOrg: (organizationId: string) => Array<{ userId: string; role: UserRole }>;
 }
@@ -39,7 +41,12 @@ export function RolesProvider({ children }: { children: ReactNode }) {
     return roleProvider.getUserRole(userId, organizationId);
   };
 
-  const setUserRole = (userId: string, organizationId: string, role: UserRole): void => {
+  const setUserRole = async (
+    userId: string,
+    organizationId: string,
+    role: UserRole
+  ): Promise<void> => {
+    if (isApiStorageTier()) await changeMemberRole(organizationId, userId, role);
     roleProvider.setUserRole(userId, organizationId, role);
     // Update current user role if it's the current user
     if (user && userId === user.id && currentOrg && organizationId === currentOrg.id) {

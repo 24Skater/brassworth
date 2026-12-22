@@ -242,11 +242,11 @@ describe('ApiRoleProvider', () => {
 });
 
 describe('ApiAuthProvider — the remaining surface', () => {
-  it('says plainly that inviting and removing people are not built yet', async () => {
+  it('points to links for inviting, and reports a removal that failed', async () => {
     await h.auth.signup('admin@example.com', PASSWORD, 'Admin');
 
-    expect((await h.auth.inviteUser()).error).toMatch(/not available yet/i);
-    expect((await h.auth.removeUser()).success).toBe(false);
+    expect((await h.auth.inviteUser()).error).toMatch(/with a link/i);
+    expect((await h.auth.removeUser('nobody', 'nowhere')).success).toBe(false);
   });
 
   it('points to the server command rather than resetting passwords over HTTP', async () => {

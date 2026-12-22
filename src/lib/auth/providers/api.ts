@@ -85,12 +85,13 @@ export class ApiAuthProvider implements AuthProviderInterface {
   async signup(
     email: string,
     password: string,
-    name: string
+    name: string,
+    invite?: string
   ): Promise<{ user: User | null; error?: string }> {
     try {
       const { user } = await this.request<{ user: User }>('/api/auth/signup', {
         method: 'POST',
-        body: JSON.stringify({ email, password, name }),
+        body: JSON.stringify({ email, password, name, invite }),
       });
       this.viewer = user;
       return { user };
@@ -159,9 +160,9 @@ export class ApiAuthProvider implements AuthProviderInterface {
   }
 
   async inviteUser(): Promise<{ user: User | null; error?: string }> {
-    // Inviting somebody means emailing them, which needs mail configuration
-    // this tier does not have yet. Failing clearly beats pretending.
-    return { user: null, error: 'Inviting people is not available yet.' };
+    // A server invite is a link the person opens, not an account made for them:
+    // see src/lib/members/api.ts.
+    return { user: null, error: 'On a server, invite people with a link.' };
   }
 
   async resetUserPassword(): Promise<{ temporaryPassword?: string; error?: string }> {
@@ -173,8 +174,16 @@ export class ApiAuthProvider implements AuthProviderInterface {
     };
   }
 
-  async removeUser(): Promise<{ success: boolean; error?: string }> {
-    return { success: false, error: 'Removing people is not available yet.' };
+  async removeUser(
+    userId: string,
+    organizationId: string
+  ): Promise<{ success: boolean; error?: string }> {
+    try {
+      await this.request(`/api/orgs/${organizationId}/members/${userId}`, { method: 'DELETE' });
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: messageFor(error) };
+    }
   }
 
   async updateProfile(name: string): Promise<{ user: User | null; error?: string }> {

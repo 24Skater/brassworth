@@ -58,7 +58,7 @@ export function isRole(value: unknown): value is Role {
 
 export class AccessError extends Error {
   constructor(
-    readonly status: 401 | 403 | 404,
+    readonly status: 401 | 403 | 404 | 409,
     message: string
   ) {
     super(message);

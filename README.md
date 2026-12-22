@@ -307,11 +307,9 @@ other people out.
 request, passwords are hashed with scrypt, sessions are httpOnly cookies, and optional
 OIDC sign-in is off unless you configure it.
 
-**Sharing a property with a second person is not usable yet.** The permission model is
-built and enforced, but server mode has no route to add another member to a property —
-inviting reports itself as unavailable. Multi-user works in local-first mode, where it
-is not a security boundary. Until that route lands, treat server mode as single-user
-with a real boundary rather than a way to share gear with a crew.
+**Share a property by link in server mode.** An admin makes a single-use invite link,
+the other person opens it and joins with the role you chose. Local-first mode also has
+several accounts, but there they are a convenience, not a security boundary.
 
 **Automatic price checking is not connected.** The checker is written and tested — it
 reads published product data only, never scrapes rendered pages, honours `robots.txt`,

@@ -1,9 +1,18 @@
-import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
-import { Organization, UserRole } from '@/types';
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+  ReactNode,
+} from 'react';
+import { Membership, Organization, UserRole } from '@/types';
 import { storage, getStorageProvider } from '@/lib/storage';
 import { ApiStorageProvider } from '@/lib/storage/providers/apiProvider';
 import { useAuth } from './AuthContext';
 import { createRoleProvider } from '@/lib/auth';
+import { ApiRoleProvider } from '@/lib/auth/providers/api';
 
 interface OrganizationContextType {
   currentOrg: Organization | null;
@@ -16,6 +25,10 @@ interface OrganizationContextType {
   ) => Promise<Organization>;
   updateOrganization: (id: string, updates: Partial<Organization>) => Promise<void>;
   deleteOrganization: (id: string) => Promise<void>;
+  /** Read the properties again, after joining one, and select it. */
+  reloadOrganizations: (selectId: string) => Promise<void>;
+  /** False until the signed-in person's properties have been read. */
+  isLoaded: boolean;
 }
 
 const OrganizationContext = createContext<OrganizationContextType | undefined>(undefined);
@@ -40,28 +53,47 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
   }, []);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
 
+  const [isLoaded, setIsLoaded] = useState(false);
+  const latestLoad = useRef(0);
+
+  const reloadOrganizations = async (selectId?: string) => {
+    // A slow earlier read must not undo a later one.
+    const load = ++latestLoad.current;
+    // The server refuses data until a temporary password is replaced; wait for that.
+    if (user?.mustChangePassword) return;
+    if (!user) {
+      setOrganizations([]);
+      setCurrentOrg(null);
+      setIsLoaded(false);
+      return;
+    }
+
+    let orgs: Organization[];
+    let memberships: Membership[];
+    try {
+      orgs = await storage.getOrganizations();
+      memberships = await storage.getMemberships();
+    } finally {
+      if (load === latestLoad.current) setIsLoaded(true);
+    }
+    if (load !== latestLoad.current) return;
+    const userOrgs = orgs.filter((org) =>
+      memberships.some((m) => m.userId === user.id && m.organizationId === org.id)
+    );
+    // Before a property is selected, because selecting one looks the role up.
+    const roles = createRoleProvider();
+    if (roles instanceof ApiRoleProvider) {
+      roles.hydrate(memberships.flatMap((m) => (m.role ? [{ ...m, role: m.role }] : [])));
+    }
+    setOrganizations(userOrgs);
+
+    const next = userOrgs.find((org) => org.id === selectId) ?? (currentOrg ? null : userOrgs[0]);
+    // Never cleared here: a property may have been created while this was loading.
+    if (next) setCurrentOrg(next);
+  };
+
   useEffect(() => {
-    const loadOrganizations = async () => {
-      // The server refuses data until a temporary password is replaced; wait for that.
-      if (user?.mustChangePassword) return;
-      if (user) {
-        const orgs = await storage.getOrganizations();
-        const memberships = await storage.getMemberships();
-        const userOrgs = orgs.filter((org) =>
-          memberships.some((m) => m.userId === user.id && m.organizationId === org.id)
-        );
-        setOrganizations(userOrgs);
-
-        if (userOrgs.length > 0 && !currentOrg) {
-          setCurrentOrg(userOrgs[0] ?? null);
-        }
-      } else {
-        setOrganizations([]);
-        setCurrentOrg(null);
-      }
-    };
-
-    loadOrganizations();
+    void reloadOrganizations();
   }, [user]);
 
   const createOrganization = async (
@@ -148,6 +180,8 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
         createOrganization,
         updateOrganization,
         deleteOrganization,
+        reloadOrganizations,
+        isLoaded,
       }}
     >
       {children}
