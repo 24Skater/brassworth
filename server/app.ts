@@ -4,7 +4,7 @@ import { secureHeaders } from 'hono/secure-headers';
 import { bodyLimit } from 'hono/body-limit';
 import { csrf } from 'hono/csrf';
 import { getConnInfo } from '@hono/node-server/conninfo';
-import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { and, eq, getTableColumns, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Database } from './db';
@@ -1034,13 +1034,42 @@ export function createApp({
       organizationId: orgId,
     }));
 
-    // Scoped delete then insert, all or nothing: a failed insert must not leave
-    // the collection empty. Chunked to stay under SQLite's bound-variable limit.
+    // Delete only the rows that left the list and upsert the rest, all or nothing.
+    // Deleting a row that stays would cascade: replacing items once wiped every
+    // item's history. Chunked to stay under SQLite's bound-variable limit.
+    const kept = new Set(values.map((row) => row.id));
+    const overwrite = Object.fromEntries(
+      Object.entries(getTableColumns(spec.table)).map(([key, column]) => [
+        key,
+        sql.raw(`excluded."${column.name}"`),
+      ])
+    );
     try {
       await db.transaction(async (tx) => {
-        await tx.delete(spec.table).where(eq(spec.table.organizationId, orgId));
+        const stored = await tx
+          .select({ id: spec.table.id })
+          .from(spec.table)
+          .where(eq(spec.table.organizationId, orgId));
+        const removed = stored.map((row) => row.id).filter((id) => !kept.has(id));
+        for (let start = 0; start < removed.length; start += 200) {
+          await tx
+            .delete(spec.table)
+            .where(inArray(spec.table.id, removed.slice(start, start + 200)));
+        }
         for (let start = 0; start < values.length; start += 200) {
-          await tx.insert(spec.table).values(values.slice(start, start + 200) as never);
+          const chunk = values.slice(start, start + 200);
+          const written = await tx
+            .insert(spec.table)
+            .values(chunk as never)
+            .onConflictDoUpdate({
+              target: spec.table.id,
+              set: overwrite as never,
+              setWhere: eq(spec.table.organizationId, orgId),
+            })
+            .returning({ id: spec.table.id });
+          // Fewer rows back means an id belongs to another property.
+          if (written.length !== chunk.length)
+            throw new HTTPException(400, { message: 'Those records are not valid.' });
         }
       });
     } catch (error) {

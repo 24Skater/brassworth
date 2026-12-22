@@ -110,11 +110,21 @@ export const storage = {
   getLocations: async () => getStorageProvider().getLocations(),
   setLocations: async (locations: Location[]) =>
     getStorageProvider().replaceCollection('locations', locations),
+  createLocation: async (location: Omit<Location, 'id'>) =>
+    getStorageProvider().createLocation(location),
+  updateLocation: async (id: string, updates: Partial<Location>) =>
+    getStorageProvider().updateLocation(id, updates),
+  deleteLocation: async (id: string) => getStorageProvider().deleteLocation(id),
 
   // Categories
   getCategories: async () => getStorageProvider().getCategories(),
   setCategories: async (categories: Category[]) =>
     getStorageProvider().replaceCollection('categories', categories),
+  createCategory: async (category: Omit<Category, 'id'>) =>
+    getStorageProvider().createCategory(category),
+  updateCategory: async (id: string, updates: Partial<Category>) =>
+    getStorageProvider().updateCategory(id, updates),
+  deleteCategory: async (id: string) => getStorageProvider().deleteCategory(id),
 
   // Tags
   getTags: async () => getStorageProvider().getTags(),
@@ -124,8 +134,8 @@ export const storage = {
   getItems: async () => getStorageProvider().getItems(),
   setItems: async (items: Item[]) => getStorageProvider().replaceCollection('items', items),
 
-  // Single-item writes, for callers that create one thing rather than saving a
-  // whole collection.
+  // Screens save one record at a time. The set* calls replace a whole collection,
+  // undoing whatever somebody else saved since it was read; restore and clear use them.
   getItem: async (id: string) => getStorageProvider().getItem(id),
   createItem: async (item: Omit<Item, 'id' | 'createdAt' | 'updatedAt'>) =>
     getStorageProvider().createItem(item),
@@ -184,11 +194,15 @@ export const storage = {
   // Photos
   getPhotos: async () => getStorageProvider().getPhotos(),
   setPhotos: async (photos: Photo[]) => getStorageProvider().replaceCollection('photos', photos),
+  createPhoto: async (photo: Omit<Photo, 'id'>) => getStorageProvider().createPhoto(photo),
+  deletePhoto: async (id: string) => getStorageProvider().deletePhoto(id),
 
   // Documents
   getDocuments: async () => getStorageProvider().getDocuments(),
   setDocuments: async (documents: Document[]) =>
     getStorageProvider().replaceCollection('documents', documents),
+  createDocument: async (document: Omit<Document, 'id'>) =>
+    getStorageProvider().createDocument(document),
 
   // Users
   getUsers: async () => getStorageProvider().getUsers(),

@@ -124,11 +124,13 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
   };
 
   const deleteOrganization = async (id: string) => {
-    const orgs = await storage.getOrganizations();
-    await storage.setOrganizations(orgs.filter((org) => org.id !== id));
-
-    const memberships = await storage.getMemberships();
-    await storage.setMemberships(memberships.filter((m) => m.organizationId !== id));
+    const provider = getStorageProvider();
+    await provider.deleteOrganization(id);
+    if (!(provider instanceof ApiStorageProvider)) {
+      // The server removes memberships with the property; local storage does not.
+      const memberships = await storage.getMemberships();
+      await storage.setMemberships(memberships.filter((m) => m.organizationId !== id));
+    }
 
     const remainingOrgs = organizations.filter((org) => org.id !== id);
     setOrganizations(remainingOrgs);

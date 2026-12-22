@@ -55,6 +55,7 @@ Location: `tests/e2e/*.spec.ts`.
 npm run test:e2e        # chromium (what CI runs on PRs)
 npm run test:e2e:all    # chromium + firefox + webkit
 npm run test:e2e:ui     # interactive
+npm run test:e2e:server # chromium against the real server; specs in tests/e2e-server
 ```
 
 First run needs browsers:

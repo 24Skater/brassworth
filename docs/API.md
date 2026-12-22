@@ -355,10 +355,13 @@ there.
 A write that breaks a database constraint -- most often a foreign key, such as an
 `item-events` row whose `itemId` does not exist -- is `400`, not `500`, on POST, PATCH and PUT.
 
-`PUT` is a whole-collection replace, backing the provider's `replaceCollection`. It deletes
-every row for that organization and inserts the supplied array, inside one transaction and in
-chunks, so a failing insert rolls the delete back and the previous rows survive. The delete is
-scoped by `organization_id`, so no other tenant is touched. Validation is all-or-nothing --
+`PUT` is a whole-collection replace, backing the provider's `replaceCollection`, used by
+restore and clear. It removes the organization's rows whose ids are not in the supplied array
+and inserts or overwrites the rest, inside one transaction and in chunks, so a failure leaves
+the previous rows as they were. Rows that stay are updated in place, so replacing `items` keeps
+their `item-events`. An id that belongs to another organization is refused with `400`. To change
+one record use `POST`, `PATCH` or `DELETE`: a replace undoes whatever anybody else saved since
+the list was read. Validation is all-or-nothing --
 one bad record and the entire request is rejected with `400` before anything is deleted. At
 most 10,000 rows are accepted per request; more is `413`.
 
