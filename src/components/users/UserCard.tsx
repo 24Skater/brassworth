@@ -21,16 +21,16 @@ import { UserMinus, Mail, Calendar, KeyRound } from 'lucide-react';
 import { TemporaryPasswordDialog } from './TemporaryPasswordDialog';
 import { toast } from 'sonner';
 import { getRoleLabel } from '@/lib/auth/permissions';
-
-// On a server install the operator resets passwords from a shell, not from here.
-const canResetHere = import.meta.env.VITE_STORAGE_PROVIDER !== 'api';
+import { isApiStorageTier } from '@/lib/storage';
 
 interface UserCardProps {
   user: User;
   userRole: UserRole | null;
+  /** After a role change or removal, so the list can catch up. */
+  onChanged?: () => void;
 }
 
-export function UserCard({ user, userRole }: UserCardProps) {
+export function UserCard({ user, userRole, onChanged }: UserCardProps) {
   const { removeUser, resetUserPassword, user: currentUser } = useAuth();
   const { setUserRole, hasPermission } = useRoles();
   const { currentOrg } = useOrganization();
@@ -39,6 +39,8 @@ export function UserCard({ user, userRole }: UserCardProps) {
   const [temporaryPassword, setTemporaryPassword] = useState<string | null>(null);
 
   const canManage = hasPermission('canManageUsers');
+  // On a server, people reset their own by email, or the operator does from a shell.
+  const canResetHere = !isApiStorageTier();
   const isCurrentUser = currentUser?.id === user.id;
 
   const handleRoleChange = async (newRole: UserRole) => {
@@ -46,11 +48,12 @@ export function UserCard({ user, userRole }: UserCardProps) {
 
     setIsUpdating(true);
     try {
-      setUserRole(user.id, currentOrg.id, newRole);
+      await setUserRole(user.id, currentOrg.id, newRole);
       setRole(newRole);
       toast.success('User role updated');
+      onChanged?.();
     } catch (error) {
-      toast.error('Failed to update role');
+      toast.error(error instanceof Error ? error.message : 'Failed to update role');
     } finally {
       setIsUpdating(false);
     }
@@ -62,6 +65,7 @@ export function UserCard({ user, userRole }: UserCardProps) {
     try {
       await removeUser(user.id, currentOrg.id);
       toast.success('User removed from organization');
+      onChanged?.();
     } catch (error: any) {
       toast.error(error.message || 'Failed to remove user');
     }

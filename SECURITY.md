@@ -151,10 +151,9 @@ Stated plainly, because a security document that lists only strengths is marketi
   route for it.
 - **No encryption at rest.** The SQLite file is not encrypted, and neither is browser
   storage. Use disk encryption on the host.
-- **Multi-user sharing is not usable in server mode.** There is no route to add a
-  second member to a property, and inviting reports itself unavailable. This is a
-  functionality gap rather than a vulnerability, but it means server mode is
-  effectively single-user today.
+- **An invite link works for whoever opens it first.** It is single-use, lasts seven
+  days, can be cancelled, and cannot grant admin, but the address it was sent to is
+  not checked, because sign-up addresses are not verified. Send links privately.
 - **Sign-up is open by default.** Set `ALLOW_SIGNUP=false` on an internet-facing
   instance once your own account exists.
 - **Photos are stored as data URLs.** In local-first mode they share the browser's

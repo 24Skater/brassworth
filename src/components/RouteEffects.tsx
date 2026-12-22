@@ -1,3 +1,5 @@
+import { toast } from 'sonner';
+import { ApiError } from '@/lib/storage/providers/apiProvider';
 import { useEffect } from 'react';
 import { matchPath, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -20,6 +22,7 @@ const PAGE_TITLES: Array<[string, string]> = [
   ['/settings', 'Settings'],
   ['/privacy', 'Privacy & data'],
   ['/reset-password', 'Reset password'],
+  ['/invite', 'Join a property'],
 ];
 
 export function titleFor(pathname: string): string {
@@ -40,6 +43,19 @@ export function RouteEffects() {
   useEffect(() => {
     if (isSessionExpired) navigate('/auth');
   }, [isSessionExpired, navigate]);
+
+  // Whatever a page forgot to catch, such as an action the person's role does not
+  // allow, is said out loud rather than doing nothing. An ended session (401) is
+  // announced by AuthContext.
+  useEffect(() => {
+    const onRejection = ({ reason }: PromiseRejectionEvent) => {
+      if (reason instanceof ApiError && reason.status !== 401) {
+        toast.error(reason.message, { id: 'request-refused' });
+      }
+    };
+    window.addEventListener('unhandledrejection', onRejection);
+    return () => window.removeEventListener('unhandledrejection', onRejection);
+  }, []);
 
   return null;
 }

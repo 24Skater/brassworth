@@ -417,10 +417,27 @@ can open the browser can change the stored records directly. In server mode
 membership and role are looked up server-side on every request and are a real
 control. [Security](../SECURITY.md) sets out both models properly.
 
-**Adding a second person does not work yet.** In server mode there is no route
-to add a member to a property, and the invite dialog reports itself as
-unavailable. Multi-person use is currently only possible in local-first mode,
-where it is a convenience rather than a boundary.
+### Inviting people
+
+In server mode, open **Users** and choose **Invite someone**. Pick a role and you
+get a link to send. The email address is optional: it labels the invite, and the
+link is emailed too if the server has email and `PUBLIC_URL` set up.
+
+- A link works **once**, for **7 days**, and is shown only when you create it.
+- Whoever opens it first can join, so send it privately. The address you typed is
+  not checked.
+- It cannot make someone an admin. Change their role after they join.
+- Opening the link does not use it up; pressing **Join** does. New people create
+  their account on the same page, even if sign-up is closed.
+- Links not used yet are listed under the people, where you can cancel them. To
+  resend one, cancel it and make another. A link also stops working if the admin
+  who made it is no longer an admin.
+
+Changing a role or removing someone takes effect on their next action. Removing
+someone does not delete their account. A property always keeps at least one admin.
+
+Check the address in the link before sending it: one that starts with `localhost`
+only opens on your own computer.
 
 ## Settings
 

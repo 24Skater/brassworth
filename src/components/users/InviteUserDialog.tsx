@@ -19,7 +19,7 @@ import { TemporaryPasswordDialog } from './TemporaryPasswordDialog';
 import { UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 
-export function InviteUserDialog() {
+export function InviteUserDialog({ onInvited }: { onInvited?: () => void }) {
   const { inviteUser } = useAuth();
   const { currentOrg } = useOrganization();
   const [open, setOpen] = useState(false);
@@ -36,6 +36,7 @@ export function InviteUserDialog() {
     try {
       const temporaryPassword = await inviteUser(email, name, currentOrg.id, role);
       toast.success('User invited successfully');
+      onInvited?.();
       setOpen(false);
       if (temporaryPassword) setIssued({ name, password: temporaryPassword });
       setEmail('');

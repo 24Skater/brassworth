@@ -53,6 +53,7 @@ import { createMailService, createSmtpMailer, type CreateMailer } from './email/
 import { sendSecurityNotice } from './email/notices';
 import { registerEmailRoutes } from './routes/email';
 import { registerPasswordResetRoutes } from './routes/passwordReset';
+import { acceptInvite, findInvite, INVALID_INVITE, registerMemberRoutes } from './routes/members';
 import { MfaChallenges } from './auth/mfa';
 import { registerMfaRoutes } from './routes/mfa';
 
@@ -124,7 +125,11 @@ const credentials = z.object({
 
 const displayName = z.string().trim().min(1).max(200);
 
-const signup = credentials.extend({ name: displayName });
+const signup = credentials.extend({
+  name: displayName,
+  /** An invite link's token: joins the property, even when sign-up is closed. */
+  invite: z.string().min(1).max(200).optional(),
+});
 
 const profilePatch = z.object({ name: displayName });
 
@@ -193,7 +198,8 @@ export function createApp({
   const logAuth = (
     c: Context,
     event: string,
-    details: { userId?: string; email?: string } = {}
+    /** `by` is who did it, when that is not the person it happened to. */
+    details: { userId?: string; email?: string; by?: string } = {}
   ): void => {
     if (!logEvents) return;
     console.info(
@@ -400,18 +406,20 @@ export function createApp({
     if (wait > 0) return rateLimited(c, wait, {});
     signupLimiter.hit(ip);
 
-    if (!(await signupOpen())) {
-      return c.json(
-        { error: 'Sign-up is closed on this server. Ask the owner for an account.' },
-        403
-      );
-    }
-
     const parsed = signup.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) {
       return c.json(
         { error: 'Enter a name, an email address, and a password of at least 12 characters.' },
         400
+      );
+    }
+
+    const invite = parsed.data.invite;
+    if (invite && !(await findInvite(db, invite))) return c.json({ error: INVALID_INVITE }, 404);
+    if (!invite && !(await signupOpen())) {
+      return c.json(
+        { error: 'Sign-up is closed on this server. Ask the owner for an account.' },
+        403
       );
     }
 
@@ -431,12 +439,19 @@ export function createApp({
     }
 
     const userId = randomUUID();
-    await db.insert(users).values({
+    const account = {
       id: userId,
       email,
       name: parsed.data.name,
       passwordHash: await hashPassword(parsed.data.password),
       isOperator: first,
+    };
+    // Together, so an invite spent by someone else a moment ago leaves no account behind.
+    await db.transaction(async (tx) => {
+      await tx.insert(users).values(account);
+      if (invite && !(await acceptInvite(tx, invite, userId))) {
+        throw new AccessError(404, INVALID_INVITE);
+      }
     });
 
     const token = await startSession(userId);
@@ -682,6 +697,8 @@ export function createApp({
   };
   registerPasswordResetRoutes(app, authRouteDeps);
   registerEmailRoutes(app, authRouteDeps);
+  // Before the collection routes, which match any /api/orgs/:orgId/:name.
+  registerMemberRoutes(app, { ...authRouteDeps, lookupRole });
 
   // --- Sign-in through an identity provider ---
   //

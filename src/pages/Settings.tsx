@@ -17,8 +17,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { UserCard } from '@/components/users/UserCard';
-import { InviteUserDialog } from '@/components/users/InviteUserDialog';
+import { MemberList } from '@/components/users/MemberList';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { AppearanceSettings } from '@/components/settings/AppearanceSettings';
 import { ArrowLeft, Save, Download, Upload, DatabaseBackup } from 'lucide-react';
@@ -35,9 +34,9 @@ const onServer = import.meta.env.VITE_STORAGE_PROVIDER === 'api';
 
 export default function Settings() {
   const navigate = useNavigate();
-  const { user, listUsers } = useAuth();
+  const { user } = useAuth();
   const { currentOrg, updateOrganization } = useOrganization();
-  const { hasPermission, getUserRole } = useRoles();
+  const { hasPermission } = useRoles();
   // Appearance is a per-device preference, so everyone gets Settings; the rest is admin-only.
   const isAdmin = hasPermission('canManageUsers') || hasPermission('canManageOrganization');
   // Roles load after first render, so the default tab follows them until the user picks one.
@@ -237,8 +236,6 @@ export default function Settings() {
     return null;
   }
 
-  const users = listUsers();
-
   return (
     <div className="min-h-screen bg-background">
       <Navigation />
@@ -294,22 +291,10 @@ export default function Settings() {
                           Invite users and manage their roles and permissions
                         </CardDescription>
                       </div>
-                      <InviteUserDialog />
                     </div>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    {users.length === 0 ? (
-                      <div className="text-center py-12">
-                        <p className="text-muted-foreground">
-                          No users found. Invite your first user to get started.
-                        </p>
-                      </div>
-                    ) : (
-                      users.map((usr) => {
-                        const role = getUserRole(usr.id, currentOrg.id);
-                        return <UserCard key={usr.id} user={usr} userRole={role} />;
-                      })
-                    )}
+                    <MemberList organization={currentOrg} />
                   </CardContent>
                 </Card>
 

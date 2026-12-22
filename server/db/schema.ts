@@ -479,7 +479,34 @@ export const passwordResetTokens = sqliteTable(
   })
 );
 
+/** A pending or spent invite to a property. Whoever holds the link can use it, once. */
+export const invites = sqliteTable(
+  'invites',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    /** MANAGER | CONTRIBUTOR | VIEWER. Never ADMIN. */
+    role: text('role').notNull(),
+    /** Where it was sent, so an admin can tell invites apart. Not checked on joining. */
+    email: text('email'),
+    invitedBy: text('invited_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** SHA-256 of the token. The token itself is only ever in the link. */
+    tokenHash: text('token_hash').notNull(),
+    expiresAt: text('expires_at').notNull(),
+    usedAt: text('used_at'),
+  },
+  (table) => ({
+    tokenUnique: uniqueIndex('invites_hash_unique').on(table.tokenHash),
+    byOrg: index('invites_org_idx').on(table.organizationId),
+  })
+);
+
 export const schema = {
+  invites,
   users,
   sessions,
   mfaBackupCodes,

@@ -29,7 +29,8 @@ interface AuthContextType {
   completeMfaLogin: (mfaToken: string, code: string) => Promise<void>;
   /** Re-read the signed-in user from the provider, after a change made elsewhere (two-step settings). */
   reloadUser: () => Promise<void>;
-  signup: (email: string, password: string, name: string) => Promise<void>;
+  /** `invite` is an invite link's token: the new account joins that property. */
+  signup: (email: string, password: string, name: string, invite?: string) => Promise<void>;
   logout: () => void;
   isLoading: boolean;
   isSessionExpired: boolean;
@@ -114,8 +115,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
   }, [user]);
 
-  const signup = async (email: string, password: string, name: string) => {
-    const result = await authProvider.signup(email, password, name);
+  const signup = async (email: string, password: string, name: string, invite?: string) => {
+    const result = await authProvider.signup(email, password, name, invite);
     if (result.error) {
       throw new Error(result.error);
     }

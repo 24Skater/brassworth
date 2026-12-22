@@ -26,7 +26,11 @@ export interface AuthRouteDeps {
     retryAfterMs: number,
     details: { userId?: string; email?: string }
   ) => Response;
-  logAuth: (c: Context, event: string, details?: { userId?: string; email?: string }) => void;
+  logAuth: (
+    c: Context,
+    event: string,
+    details?: { userId?: string; email?: string; by?: string }
+  ) => void;
 }
 
 const HOSTNAME = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/i;

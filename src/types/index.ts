@@ -54,6 +54,8 @@ export interface Membership {
   id: string;
   userId: string;
   organizationId: string;
+  /** Set by the server. Browser storage keeps roles separately. */
+  role?: UserRole;
 }
 
 export interface Location {
