@@ -44,14 +44,7 @@ export default function Categories() {
 
   const handleCreate = async () => {
     if (!currentOrg || !formData.name) return;
-    const newCategory: Category = {
-      id: crypto.randomUUID(),
-      organizationId: currentOrg.id,
-      name: formData.name,
-      description: formData.description,
-    };
-    const allCategories = await storage.getCategories();
-    await storage.setCategories([...allCategories, newCategory]);
+    await storage.createCategory({ organizationId: currentOrg.id, ...formData });
     setFormData({ name: '', description: '' });
     setIsCreateOpen(false);
     await loadData();
@@ -59,13 +52,7 @@ export default function Categories() {
 
   const handleEdit = async () => {
     if (!editingCategory) return;
-    const allCategories = await storage.getCategories();
-    const updated = allCategories.map((cat) =>
-      cat.id === editingCategory.id
-        ? { ...cat, name: formData.name, description: formData.description }
-        : cat
-    );
-    await storage.setCategories(updated);
+    await storage.updateCategory(editingCategory.id, formData);
     setIsEditOpen(false);
     setEditingCategory(null);
     setFormData({ name: '', description: '' });
@@ -73,8 +60,7 @@ export default function Categories() {
   };
 
   const handleDelete = async (id: string) => {
-    const allCategories = await storage.getCategories();
-    await storage.setCategories(allCategories.filter((cat) => cat.id !== id));
+    await storage.deleteCategory(id);
     await loadData();
   };
 

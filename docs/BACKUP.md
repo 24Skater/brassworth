@@ -119,22 +119,32 @@ In server mode the browser export still works and is still worth taking. But the
 authoritative copy is the SQLite database on the Docker volume, and that is what you
 should be backing up on a schedule.
 
-The database is `/app/data/brassworth.db` inside the container, on the named volume
-`brassworth-data`.
+The database is `/app/data/brassworth.db` inside the container, on a named volume. The
+same folder holds `secret.key`, which unlocks the saved mail password and everyone's
+two-step sign-in (unless you set `APP_SECRET`), so back up the whole folder.
+
+The commands below borrow the volume from the `brassworth` container instead of naming
+it. Compose prefixes volume names with the project folder, usually giving
+`brassworth_brassworth-data`, and Docker silently creates an empty volume when a name is
+wrong: the backup would succeed and contain nothing.
 
 **Take a backup:**
 
 ```bash
 docker run --rm \
-  -v brassworth-data:/data \
+  --volumes-from brassworth \
   -v "$(pwd):/backup" \
   alpine \
-  tar czf /backup/brassworth-$(date +%Y-%m-%d).tar.gz -C /data .
+  tar czf /backup/brassworth-$(date +%Y-%m-%d).tar.gz -C /app/data .
 ```
 
 That writes `brassworth-YYYY-MM-DD.tar.gz` into the current directory. It copies the
 whole data directory, which picks up SQLite's sidecar files as well as the database
-itself.
+itself. Check that `brassworth.db` is in the archive and is not empty:
+
+```bash
+tar tzvf brassworth-$(date +%Y-%m-%d).tar.gz
+```
 
 Stop the container first if you want a guaranteed-consistent copy:
 
@@ -151,25 +161,26 @@ failure.
 **Restore a backup:**
 
 ```bash
-docker compose down
+docker compose stop
 
 docker run --rm \
-  -v brassworth-data:/data \
+  --volumes-from brassworth \
   -v "$(pwd):/backup" \
   alpine \
-  sh -c "rm -rf /data/* && tar xzf /backup/brassworth-2026-09-05.tar.gz -C /data"
+  sh -c "tar tzf /backup/brassworth-2026-09-05.tar.gz ./brassworth.db && rm -rf /app/data/* && tar xzf /backup/brassworth-2026-09-05.tar.gz -C /app/data"
 
-docker compose up -d
+docker compose start
 ```
 
-Bring the container down first. Restoring underneath a running server means writing
-files out from under an open database handle.
+Stop the container first, but do not remove it with `down`: the command finds the volume
+through it. Restoring underneath a running server means writing files out from under an
+open database handle. The archive is checked for a database before anything is deleted.
 
 **Automate it.** A backup you take by hand is a backup you take twice and then forget.
 A daily cron entry is enough:
 
 ```cron
-0 3 * * * cd /srv/brassworth && docker run --rm -v brassworth-data:/data -v /srv/backups:/backup alpine tar czf /backup/brassworth-$(date +\%Y-\%m-\%d).tar.gz -C /data .
+0 3 * * * cd /srv/brassworth && docker run --rm --volumes-from brassworth -v /srv/backups:/backup alpine tar czf /backup/brassworth-$(date +\%Y-\%m-\%d).tar.gz -C /app/data .
 ```
 
 Note the escaped `%` — cron treats a bare `%` as a newline, which is a classic way to

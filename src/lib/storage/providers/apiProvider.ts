@@ -147,7 +147,14 @@ export class ApiStorageProvider implements StorageProvider {
     const org = this.requireOrg();
     const { row } = await this.request<{ row: T }>(
       `/api/orgs/${org}/${COLLECTION_PATHS[collection]}/${id}`,
-      { method: 'PATCH', body: JSON.stringify(changes) }
+      {
+        method: 'PATCH',
+        // JSON drops undefined, and the server reads a missing field as "unchanged",
+        // so a cleared field has to be sent as null.
+        body: JSON.stringify(changes, (_key, value: unknown) =>
+          value === undefined ? null : value
+        ),
+      }
     );
     return row;
   }
@@ -311,7 +318,8 @@ export class ApiStorageProvider implements StorageProvider {
     return normaliseItem(await this.createScoped<Item>('items', item));
   }
   async updateItem(id: string, updates: Partial<Item>): Promise<Item> {
-    return normaliseItem(await this.updateScoped<Item>('items', id, updates));
+    const changes = { ...updates, updatedAt: new Date().toISOString() };
+    return normaliseItem(await this.updateScoped<Item>('items', id, changes));
   }
   async deleteItem(id: string): Promise<void> {
     return this.deleteScoped('items', id);

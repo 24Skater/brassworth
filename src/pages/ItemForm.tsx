@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useOrganization } from '@/contexts/OrganizationContext';
 import { storage } from '@/lib/storage';
+import { photoToDataUrl } from '@/lib/photos';
 import { GearProfilePicker } from '@/components/gear/GearProfilePicker';
 import { GearProfilePanel } from '@/components/gear/GearProfilePanel';
 import { DataPlateScanner } from '@/components/gear/DataPlateScanner';
@@ -24,10 +25,13 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Item, ItemCondition, PurchaseSource, Photo, Category, Location } from '@/types';
+import { Item, ItemCondition, Photo, Category, Location } from '@/types';
 import { ArrowLeft, ImagePlus, X } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { itemPath } from '@/lib/labels/itemUrl';
+
+/** A photo on the form; one with no id has not been saved yet. */
+type FormPhoto = Pick<Photo, 'fileUrl'> & { id?: string };
 
 export default function ItemForm() {
   const { id } = useParams();
@@ -35,7 +39,13 @@ export default function ItemForm() {
   const navigate = useNavigate();
   const { toast } = useToast();
   const isEditing = !!id;
-  const [photos, setPhotos] = useState<string[]>([]);
+  const [photos, setPhotos] = useState<FormPhoto[]>([]);
+  const [removedPhotoIds, setRemovedPhotoIds] = useState<string[]>([]);
+  const [isSaving, setIsSaving] = useState(false);
+  // Saving while photos are still being shrunk would leave them out.
+  const [isAddingPhotos, setIsAddingPhotos] = useState(false);
+  // The item as stored, so an edit sends only the fields that changed.
+  const storedItem = useRef<Item | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
   const [gearProfiles, setGearProfiles] = useState<GearProfile[]>([]);
@@ -84,21 +94,24 @@ export default function ItemForm() {
     loadData();
   }, [loadData]);
 
+  const orgId = currentOrg?.id;
   useEffect(() => {
     const loadItem = async () => {
-      if (isEditing && id) {
+      // Opened directly, the property is not known yet, and the server is asked per property.
+      if (isEditing && id && orgId) {
         const items = await storage.getItems();
         const item = items.find((i) => i.id === id);
         if (item) {
+          storedItem.current = item;
           setFormData(item);
           const allPhotos = await storage.getPhotos();
           const itemPhotos = allPhotos.filter((p) => p.itemId === item.id);
-          setPhotos(itemPhotos.map((p) => p.fileUrl));
+          setPhotos(itemPhotos);
         }
       }
     };
     loadItem();
-  }, [id, isEditing]);
+  }, [id, isEditing, orgId]);
 
   const selectedProfile = useMemo(
     () => gearProfiles.find((profile) => profile.id === formData.gearProfileId) ?? null,
@@ -149,96 +162,100 @@ export default function ItemForm() {
     });
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!currentOrg || !formData.name) return;
-
-    const items = await storage.getItems();
-    const itemId = isEditing && id ? id : crypto.randomUUID();
-
-    if (isEditing && id) {
-      const updated = items.map((item) =>
-        item.id === id ? { ...item, ...formData, updatedAt: new Date().toISOString() } : item
-      );
-      await storage.setItems(updated);
-
-      // Clear existing photos for this item
-      const existingPhotos = await storage.getPhotos();
-      await storage.setPhotos(existingPhotos.filter((p) => p.itemId !== id));
-    } else {
-      const newItem: Item = {
-        id: itemId,
-        organizationId: currentOrg.id,
-        name: formData.name,
-        description: formData.description,
-        categoryId: formData.categoryId,
-        locationId: formData.locationId,
-        brand: formData.brand,
-        model: formData.model,
-        serialNumber: formData.serialNumber,
-        gearProfileId: formData.gearProfileId,
-        purchaseDate: formData.purchaseDate,
-        warrantyUntil: formData.warrantyUntil,
-        purchasePrice: formData.purchasePrice,
-        currentEstimatedValue: formData.currentEstimatedValue,
-        depreciationMethod: formData.depreciationMethod,
-        usefulLifeMonths: formData.usefulLifeMonths,
-        declineRatePerYear: formData.declineRatePerYear,
-        salvageValue: formData.salvageValue,
-        purchaseLocation: formData.purchaseLocation,
-        purchaseSourceName: formData.purchaseSourceName,
-        condition: formData.condition as ItemCondition,
-        quantity: formData.quantity || 1,
-        notes: formData.notes,
-        isArchived: false,
-        tags: formData.tags || [],
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
-      await storage.setItems([...items, newItem]);
-    }
-
-    // Save photos
-    const newPhotos: Photo[] = photos.map((photoUrl) => ({
-      id: crypto.randomUUID(),
-      itemId: itemId,
-      fileUrl: photoUrl,
-      takenAt: new Date().toISOString(),
-    }));
-    const existingPhotos = await storage.getPhotos();
-    await storage.setPhotos([...existingPhotos, ...newPhotos]);
-
-    // Editing returns to the item's own page, since that is where the edit
-    // was launched from and where its history and value now live. Creating
-    // still lands on the list — there is no single item to return to yet.
-    navigate(isEditing ? itemPath(itemId) : '/items');
+  /**
+   * Radix reports '' by itself when a select's value or options change. No select
+   * here offers an empty choice, so it is never the user's: saving it would blank
+   * a category, or be refused by the server.
+   */
+  const choose = (field: keyof Item) => (value: string) => {
+    if (value) setFormData((current) => ({ ...current, [field]: value }));
   };
 
-  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files) return;
+  const saveItem = async (orgId: string, name: string): Promise<string> => {
+    const stored = storedItem.current;
+    if (stored) {
+      const changes = Object.fromEntries(
+        Object.entries(formData).filter(([key, value]) => value !== stored[key as keyof Item])
+      );
+      if (Object.keys(changes).length > 0) {
+        storedItem.current = await storage.updateItem(stored.id, changes);
+      }
+      return stored.id;
+    }
 
-    Array.from(files).forEach((file) => {
-      if (file.size > 5 * 1024 * 1024) {
+    const created = await storage.createItem({
+      ...formData,
+      organizationId: orgId,
+      name,
+      condition: formData.condition as ItemCondition,
+      quantity: formData.quantity || 1,
+      isArchived: false,
+      tags: formData.tags || [],
+    });
+    // If a photo fails next, saving again must update this item, not add another.
+    storedItem.current = created;
+    return created.id;
+  };
+
+  const savePhotos = async (itemId: string) => {
+    // Add before removing: a refused upload must not cost the photos already saved.
+    for (const photo of photos.filter((p) => !p.id)) {
+      const saved = await storage.createPhoto({
+        itemId,
+        fileUrl: photo.fileUrl,
+        takenAt: new Date().toISOString(),
+      });
+      setPhotos((prev) => prev.map((p) => (p === photo ? saved : p)));
+    }
+    for (const photoId of removedPhotoIds) await storage.deletePhoto(photoId);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentOrg || !formData.name || isSaving || isAddingPhotos) return;
+    if (isEditing && !storedItem.current) return;
+
+    setIsSaving(true);
+    try {
+      const itemId = await saveItem(currentOrg.id, formData.name);
+      await savePhotos(itemId);
+      // Editing returns to the item's own page, since that is where the edit
+      // was launched from and where its history and value now live. Creating
+      // still lands on the list — there is no single item to return to yet.
+      navigate(isEditing ? itemPath(itemId) : '/items');
+    } catch (error) {
+      toast({
+        title: 'Not everything was saved',
+        description: `${error instanceof Error ? error.message : 'Something went wrong.'} Try saving again.`,
+        variant: 'destructive',
+      });
+      setIsSaving(false);
+    }
+  };
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+
+    setIsAddingPhotos(true);
+    for (const file of files) {
+      try {
+        const fileUrl = await photoToDataUrl(file);
+        setPhotos((prev) => [...prev, { fileUrl }]);
+      } catch {
         toast({
-          title: 'File too large',
-          description: 'Please select images under 5MB',
+          title: 'Photo not added',
+          description: `${file.name} could not be read, or is over 5 MB in a format this browser cannot shrink. Try a JPEG.`,
           variant: 'destructive',
         });
-        return;
       }
-
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const dataUrl = event.target?.result as string;
-        setPhotos((prev) => [...prev, dataUrl]);
-      };
-      reader.readAsDataURL(file);
-    });
-    e.target.value = '';
+    }
+    setIsAddingPhotos(false);
   };
 
   const removePhoto = (index: number) => {
+    const id = photos[index]?.id;
+    if (id) setRemovedPhotoIds((prev) => [...prev, id]);
     setPhotos((prev) => prev.filter((_, i) => i !== index));
   };
 
@@ -302,9 +319,7 @@ export default function ItemForm() {
                   <Label htmlFor="depreciationMethod">How should value be estimated?</Label>
                   <Select
                     value={formData.depreciationMethod ?? 'NONE'}
-                    onValueChange={(v) =>
-                      setFormData({ ...formData, depreciationMethod: v as DepreciationMethod })
-                    }
+                    onValueChange={choose('depreciationMethod')}
                   >
                     <SelectTrigger id="depreciationMethod">
                       <SelectValue />
@@ -391,10 +406,7 @@ export default function ItemForm() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <Label htmlFor="category">Category</Label>
-                  <Select
-                    value={formData.categoryId}
-                    onValueChange={(value) => setFormData({ ...formData, categoryId: value })}
-                  >
+                  <Select value={formData.categoryId} onValueChange={choose('categoryId')}>
                     <SelectTrigger id="category">
                       <SelectValue placeholder="Select category" />
                     </SelectTrigger>
@@ -410,10 +422,7 @@ export default function ItemForm() {
 
                 <div>
                   <Label htmlFor="location">Location</Label>
-                  <Select
-                    value={formData.locationId}
-                    onValueChange={(value) => setFormData({ ...formData, locationId: value })}
-                  >
+                  <Select value={formData.locationId} onValueChange={choose('locationId')}>
                     <SelectTrigger id="location">
                       <SelectValue placeholder="Select location" />
                     </SelectTrigger>
@@ -469,12 +478,7 @@ export default function ItemForm() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <Label htmlFor="condition">Condition *</Label>
-                  <Select
-                    value={formData.condition}
-                    onValueChange={(value) =>
-                      setFormData({ ...formData, condition: value as ItemCondition })
-                    }
-                  >
+                  <Select value={formData.condition} onValueChange={choose('condition')}>
                     <SelectTrigger id="condition">
                       <SelectValue />
                     </SelectTrigger>
@@ -570,9 +574,7 @@ export default function ItemForm() {
                   <Label htmlFor="purchaseLocation">Purchase Source</Label>
                   <Select
                     value={formData.purchaseLocation}
-                    onValueChange={(value) =>
-                      setFormData({ ...formData, purchaseLocation: value as PurchaseSource })
-                    }
+                    onValueChange={choose('purchaseLocation')}
                   >
                     <SelectTrigger id="purchaseLocation">
                       <SelectValue placeholder="Select source" />
@@ -614,12 +616,13 @@ export default function ItemForm() {
                   {photos.map((photo, index) => (
                     <div key={index} className="relative group">
                       <img
-                        src={photo}
+                        src={photo.fileUrl}
                         alt={`Item ${index + 1}`}
                         className="w-full h-32 object-cover rounded-lg border border-border"
                       />
                       <button
                         type="button"
+                        aria-label={`Remove photo ${index + 1}`}
                         onClick={() => removePhoto(index)}
                         className="absolute top-1 right-1 bg-destructive text-destructive-foreground rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
                       >
@@ -649,7 +652,9 @@ export default function ItemForm() {
                 >
                   Cancel
                 </Button>
-                <Button type="submit">{isEditing ? 'Save Changes' : 'Create Item'}</Button>
+                <Button type="submit" disabled={isSaving || isAddingPhotos}>
+                  {isEditing ? 'Save Changes' : 'Create Item'}
+                </Button>
               </div>
             </CardContent>
           </Card>

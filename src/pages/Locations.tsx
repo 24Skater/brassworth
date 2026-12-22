@@ -44,14 +44,7 @@ export default function Locations() {
 
   const handleCreate = async () => {
     if (!currentOrg || !formData.name) return;
-    const newLocation: Location = {
-      id: crypto.randomUUID(),
-      organizationId: currentOrg.id,
-      name: formData.name,
-      notes: formData.notes,
-    };
-    const allLocations = await storage.getLocations();
-    await storage.setLocations([...allLocations, newLocation]);
+    await storage.createLocation({ organizationId: currentOrg.id, ...formData });
     setFormData({ name: '', notes: '' });
     setIsCreateOpen(false);
     await loadData();
@@ -59,11 +52,7 @@ export default function Locations() {
 
   const handleEdit = async () => {
     if (!editingLocation) return;
-    const allLocations = await storage.getLocations();
-    const updated = allLocations.map((loc) =>
-      loc.id === editingLocation.id ? { ...loc, name: formData.name, notes: formData.notes } : loc
-    );
-    await storage.setLocations(updated);
+    await storage.updateLocation(editingLocation.id, formData);
     setIsEditOpen(false);
     setEditingLocation(null);
     setFormData({ name: '', notes: '' });
@@ -71,8 +60,7 @@ export default function Locations() {
   };
 
   const handleDelete = async (id: string) => {
-    const allLocations = await storage.getLocations();
-    await storage.setLocations(allLocations.filter((loc) => loc.id !== id));
+    await storage.deleteLocation(id);
     await loadData();
   };
 

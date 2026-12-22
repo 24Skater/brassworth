@@ -1,7 +1,9 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useOrganization } from '@/contexts/OrganizationContext';
-import { storage } from '@/lib/storage';
+import { getStorageProvider, storage } from '@/lib/storage';
+import { ApiStorageProvider } from '@/lib/storage/providers/apiProvider';
+import { readAsDataUrl } from '@/lib/photos';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -211,11 +213,7 @@ export default function Items() {
   };
 
   const handleArchiveItem = async (item: Item) => {
-    const allItems = await storage.getItems();
-    const updatedItems = allItems.map((i) =>
-      i.id === item.id ? { ...i, isArchived: true, updatedAt: new Date().toISOString() } : i
-    );
-    await storage.setItems(updatedItems);
+    await storage.updateItem(item.id, { isArchived: true });
     await loadData();
 
     toast({
@@ -225,11 +223,7 @@ export default function Items() {
   };
 
   const handleRestoreItem = async (item: Item) => {
-    const allItems = await storage.getItems();
-    const updatedItems = allItems.map((i) =>
-      i.id === item.id ? { ...i, isArchived: false, updatedAt: new Date().toISOString() } : i
-    );
-    await storage.setItems(updatedItems);
+    await storage.updateItem(item.id, { isArchived: false });
     await loadData();
 
     toast({
@@ -342,6 +336,9 @@ export default function Items() {
     }
     const reader = new FileReader();
     reader.onload = async (event) => {
+      let importedCount = 0;
+      let createdCategories = 0;
+      let createdLocations = 0;
       try {
         const jsonData = csvToRecords(String(event.target?.result ?? ''));
         if (jsonData.length === 0) {
@@ -353,61 +350,54 @@ export default function Items() {
           return;
         }
 
-        let importedCount = 0;
-        let createdCategories = 0;
-        let createdLocations = 0;
+        const orgId = currentOrg!.id;
+        const categoryIds = new Map(
+          (await storage.getCategories())
+            .filter((c) => c.organizationId === orgId)
+            .map((c) => [c.name.toLowerCase(), c.id])
+        );
+        const locationIds = new Map(
+          (await storage.getLocations())
+            .filter((l) => l.organizationId === orgId)
+            .map((l) => [l.name.toLowerCase(), l.id])
+        );
+        const description = 'Auto-created from import';
 
-        // Get existing data
-        const existingItems = await storage.getItems();
-        const existingCategories = [...(await storage.getCategories())];
-        const existingLocations = [...(await storage.getLocations())];
+        for (const row of jsonData) {
+          // The server files records under the selected property, whatever the row says.
+          const provider = getStorageProvider();
+          if (provider instanceof ApiStorageProvider && provider.getOrganizationId() !== orgId)
+            throw new Error('The selected property changed.');
 
-        jsonData.forEach((row) => {
-          // Check for existing category or create new one (prevent duplicates)
-          let categoryId = existingCategories.find(
-            (c) =>
-              c.name.toLowerCase() === row.Category?.toLowerCase() &&
-              c.organizationId === currentOrg!.id
-          )?.id;
-
-          if (!categoryId && row.Category) {
-            const newCategory: Category = {
-              id: crypto.randomUUID(),
-              organizationId: currentOrg!.id,
+          // Reuse a category or location with the same name rather than duplicating it.
+          const categoryKey = row.Category?.toLowerCase();
+          if (row.Category && categoryKey && !categoryIds.has(categoryKey)) {
+            const created = await storage.createCategory({
+              organizationId: orgId,
               name: row.Category,
-              description: `Auto-created from import`,
-            };
-            existingCategories.push(newCategory);
-            categoryId = newCategory.id;
+              description,
+            });
+            categoryIds.set(categoryKey, created.id);
             createdCategories++;
           }
 
-          // Check for existing location or create new one (prevent duplicates)
-          let locationId = existingLocations.find(
-            (l) =>
-              l.name.toLowerCase() === row.Location?.toLowerCase() &&
-              l.organizationId === currentOrg!.id
-          )?.id;
-
-          if (!locationId && row.Location) {
-            const newLocation: Location = {
-              id: crypto.randomUUID(),
-              organizationId: currentOrg!.id,
+          const locationKey = row.Location?.toLowerCase();
+          if (row.Location && locationKey && !locationIds.has(locationKey)) {
+            const created = await storage.createLocation({
+              organizationId: orgId,
               name: row.Location,
-              notes: `Auto-created from import`,
-            };
-            existingLocations.push(newLocation);
-            locationId = newLocation.id;
+              notes: description,
+            });
+            locationIds.set(locationKey, created.id);
             createdLocations++;
           }
 
-          const newItem: Item = {
-            id: crypto.randomUUID(),
-            organizationId: currentOrg!.id,
+          await storage.createItem({
+            organizationId: orgId,
             name: row.Name || 'Unnamed Item',
             description: row.Description,
-            categoryId,
-            locationId,
+            categoryId: categoryKey ? categoryIds.get(categoryKey) : undefined,
+            locationId: locationKey ? locationIds.get(locationKey) : undefined,
             brand: row.Brand,
             model: row.Model,
             serialNumber: row['Serial Number'],
@@ -423,18 +413,9 @@ export default function Items() {
             notes: row.Notes,
             isArchived: false,
             tags: [],
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          };
-
-          existingItems.push(newItem);
+          });
           importedCount++;
-        });
-
-        // Save all updated data
-        await storage.setItems(existingItems);
-        await storage.setCategories(existingCategories);
-        await storage.setLocations(existingLocations);
+        }
 
         const messages = [`Imported ${importedCount} items`];
         if (createdCategories > 0) messages.push(`Created ${createdCategories} new categories`);
@@ -448,11 +429,17 @@ export default function Items() {
         setImportDialogOpen(false);
         await loadData();
       } catch (error) {
+        // Rows are saved one by one, so say how far it got: importing the whole
+        // file again would duplicate the rows already in.
         toast({
-          title: 'Import failed',
-          description: 'Please check the file is a CSV with the template column headings',
+          title: importedCount > 0 ? 'Import stopped part-way' : 'Import failed',
+          description:
+            importedCount > 0
+              ? `The first ${importedCount} items were imported. Fix row ${importedCount + 1} and import from there.`
+              : 'Please check the file is a CSV with the template column headings',
           variant: 'destructive',
         });
+        await loadData();
       }
     };
     reader.readAsText(file);
@@ -514,20 +501,15 @@ export default function Items() {
   const handleBulkEdit = async () => {
     if (selectedItems.size === 0) return;
 
-    const allItems = await storage.getItems();
-    const updatedItems = allItems.map((item) => {
-      if (selectedItems.has(item.id)) {
-        return {
-          ...item,
-          categoryId: isRealChoice(bulkCategory) ? bulkCategory : item.categoryId,
-          locationId: isRealChoice(bulkLocation) ? bulkLocation : item.locationId,
-          updatedAt: new Date().toISOString(),
-        };
-      }
-      return item;
-    });
-
-    await storage.setItems(updatedItems);
+    const changes: Partial<Item> = {
+      ...(isRealChoice(bulkCategory) && { categoryId: bulkCategory }),
+      ...(isRealChoice(bulkLocation) && { locationId: bulkLocation }),
+    };
+    // One at a time: browser storage rewrites the whole list on each save.
+    let failed = 0;
+    for (const itemId of selectedItems) {
+      await storage.updateItem(itemId, changes).catch(() => failed++);
+    }
     await loadData();
 
     const updates = [];
@@ -535,8 +517,11 @@ export default function Items() {
     if (isRealChoice(bulkLocation)) updates.push('location');
 
     toast({
-      title: 'Bulk update successful',
-      description: `Updated ${updates.join(' and ')} for ${selectedItems.size} items`,
+      title: failed > 0 ? 'Some items were not updated' : 'Bulk update successful',
+      description:
+        `Updated ${updates.join(' and ')} for ${selectedItems.size - failed} items` +
+        (failed > 0 ? `; ${failed} could not be saved` : ''),
+      variant: failed > 0 ? 'destructive' : 'default',
     });
 
     setSelectedItems(new Set());
@@ -556,75 +541,53 @@ export default function Items() {
   const handleReceiptConfirm = async (data: ConfirmedReceiptData) => {
     if (!currentOrg) return;
 
-    const createItems = async () => {
-      const allItems = await storage.getItems();
-      const createdItems: Item[] = [];
+    // Close first, so a second click cannot import the receipt twice.
+    setReceiptReviewOpen(false);
+    setParsedReceipt(null);
+    setReceiptFile(null);
 
-      data.items.forEach((item) => {
-        const newItem: Item = {
-          id: crypto.randomUUID(),
+    const store = data.storeName.toLowerCase();
+    let savedCount = 0;
+    try {
+      if (receiptFile) {
+        await storage.createDocument({
+          fileName: receiptFile.name,
+          type: 'RECEIPT',
+          organizationId: currentOrg.id,
+          fileUrl: await readAsDataUrl(receiptFile),
+          uploadedAt: new Date().toISOString(),
+        });
+      }
+      for (const item of data.items) {
+        await storage.createItem({
           name: item.description,
           quantity: item.quantity,
           purchasePrice: item.unitPrice || item.lineTotal,
           purchaseDate: data.purchaseDate,
-          purchaseLocation: (data.storeName.toLowerCase().includes('amazon') ||
-          data.storeName.toLowerCase().includes('online')
-            ? 'ONLINE'
-            : 'STORE') as PurchaseSource,
+          purchaseLocation:
+            store.includes('amazon') || store.includes('online') ? 'ONLINE' : 'STORE',
           purchaseSourceName: data.storeName,
           categoryId: data.categoryId,
           locationId: data.locationId,
           organizationId: currentOrg.id,
-          condition: 'NEW' as ItemCondition,
+          condition: 'NEW',
           isArchived: false,
           tags: [],
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        };
-
-        createdItems.push(newItem);
-      });
-
-      await storage.setItems([...allItems, ...createdItems]);
-
+        });
+        savedCount++;
+      }
       toast({
         title: 'Items imported',
-        description: `Successfully imported ${createdItems.length} items from receipt.`,
+        description: `Successfully imported ${savedCount} items from receipt.`,
       });
-
-      setReceiptReviewOpen(false);
-      setParsedReceipt(null);
-      setReceiptFile(null);
-
-      // Refresh data to show new items
-      await loadData();
-    };
-
-    // Convert receipt file to base64 if available
-    if (receiptFile) {
-      const reader = new FileReader();
-      reader.onload = async () => {
-        const base64 = reader.result as string;
-
-        // Create receipt document
-        const receiptDocument = {
-          id: crypto.randomUUID(),
-          fileName: receiptFile.name,
-          type: 'RECEIPT' as const,
-          organizationId: currentOrg.id,
-          fileUrl: base64,
-          uploadedAt: new Date().toISOString(),
-        };
-
-        const allDocuments = await storage.getDocuments();
-        await storage.setDocuments([...allDocuments, receiptDocument]);
-
-        await createItems();
-      };
-      reader.readAsDataURL(receiptFile);
-    } else {
-      await createItems();
+    } catch (error) {
+      toast({
+        title: 'Receipt not fully imported',
+        description: `${error instanceof Error ? error.message : 'Something went wrong.'} Saved ${savedCount} of ${data.items.length} items; add the rest by hand.`,
+        variant: 'destructive',
+      });
     }
+    await loadData();
   };
 
   if (!currentOrg) {

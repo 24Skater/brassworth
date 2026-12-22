@@ -27,7 +27,12 @@ export default function ItemView() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
 
+  const orgId = currentOrg?.id;
+
   const load = useCallback(async () => {
+    // The server is asked per property, so wait: this page is often opened directly,
+    // from a label or a bookmark, before the property is known.
+    if (!orgId) return;
     if (!id) {
       setLoading(false);
       return;
@@ -47,13 +52,13 @@ export default function ItemView() {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, orgId]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  if (loading) return null;
+  if (loading && currentOrg) return null;
 
   // Without a property the lifecycle actions below render nothing, so the page
   // would show an item you cannot act on and never say why. Every other page

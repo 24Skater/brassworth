@@ -329,6 +329,61 @@ describe('PUT whole-collection replace', () => {
     expect((await db.select().from(itemEvents)).map((row) => row.id)).toEqual(['ev-1']);
   });
 
+  it('keeps the history of every item that stays in the list', async () => {
+    await createItem('a');
+    await createItem('b');
+    await createItem('gone');
+    for (const itemId of ['a', 'b', 'gone']) {
+      const event = { id: `ev-${itemId}`, itemId, type: 'NOTE', occurredAt: '2026-01-01' };
+      expect((await call('POST', collection('item-events'), event)).status).toBe(201);
+    }
+
+    const res = await call('PUT', collection('items'), {
+      rows: [
+        { id: 'a', name: 'Renamed' },
+        { id: 'b', name: 'Trumpet' },
+        { id: 'new', name: 'Added' },
+      ],
+    });
+
+    expect(res.status).toBe(200);
+    expect((await itemRow('a'))?.name).toBe('Renamed');
+    expect((await db.select().from(items)).map((row) => row.id).sort()).toEqual(['a', 'b', 'new']);
+    // Only the item that left the list takes its history with it.
+    expect((await db.select().from(itemEvents)).map((row) => row.id).sort()).toEqual([
+      'ev-a',
+      'ev-b',
+    ]);
+  });
+
+  it('clears a field the replacing row leaves out', async () => {
+    await call('POST', collection('items'), { id: 'a', name: 'Trumpet', brand: 'Yamaha' });
+
+    await call('PUT', collection('items'), { rows: [{ id: 'a', name: 'Trumpet' }] });
+
+    expect((await itemRow('a'))?.brand).toBeNull();
+  });
+
+  it("refuses an id that belongs to another property, and leaves that property's row alone", async () => {
+    await createItem('mine');
+    const other = await call('POST', '/api/orgs', { name: 'Church', type: 'church' });
+    const { organization } = (await other.json()) as { organization: { id: string } };
+    const theirs = `/api/orgs/${organization.id}/items`;
+    expect((await call('POST', theirs, { id: 'theirs', name: 'Organ' })).status).toBe(201);
+
+    const res = await call('PUT', collection('items'), {
+      rows: [{ id: 'theirs', name: 'Taken' }],
+    });
+
+    await expectRefused(res);
+    expect(await itemRow('theirs')).toMatchObject({
+      name: 'Organ',
+      organizationId: organization.id,
+    });
+    // The refusal undoes the removal of our own row too.
+    expect((await itemRow('mine'))?.name).toBe('Trumpet');
+  });
+
   it('refuses an invalid row without touching the collection', async () => {
     await createItem();
     await expectRefused(

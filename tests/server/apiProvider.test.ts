@@ -228,6 +228,49 @@ describe('ApiStorageProvider', () => {
     expect(await h.storage.getItems()).toHaveLength(0);
   });
 
+  it('clears a field set to undefined, and leaves the unmentioned ones alone', async () => {
+    await signUpAndSelectOrg();
+    const created = await h.storage.createItem({
+      organizationId: 'x',
+      name: 'Drill',
+      brand: 'Milwaukee',
+      purchasePrice: 199,
+      condition: 'GOOD',
+      quantity: 1,
+      isArchived: false,
+      tags: [],
+      updatedAt: '2024-01-01T00:00:00.000Z',
+    } as never);
+
+    await h.storage.updateItem(created.id, { purchasePrice: undefined });
+
+    const [item] = await h.storage.getItems();
+    expect(item?.purchasePrice).toBeNull();
+    expect(item?.brand).toBe('Milwaukee');
+    expect(item?.updatedAt).not.toBe('2024-01-01T00:00:00.000Z');
+  });
+
+  it('keeps both changes when two people edit the same list', async () => {
+    await signUpAndSelectOrg();
+    const item = {
+      organizationId: 'x',
+      condition: 'GOOD',
+      quantity: 1,
+      isArchived: false,
+      tags: [],
+    };
+    const a = await h.storage.createItem({ ...item, name: 'A' } as never);
+    const b = await h.storage.createItem({ ...item, name: 'B' } as never);
+
+    await Promise.all([
+      h.storage.updateItem(a.id, { name: 'A2' }),
+      h.storage.updateItem(b.id, { name: 'B2' }),
+      h.storage.createItem({ ...item, name: 'C' } as never),
+    ]);
+
+    expect((await h.storage.getItems()).map((i) => i.name).sort()).toEqual(['A2', 'B2', 'C']);
+  });
+
   it('round-trips locations, categories and tags', async () => {
     await signUpAndSelectOrg();
 

@@ -73,27 +73,27 @@ save an item before you can record anything against it.
 
 Only **Name** and **Condition** are required.
 
-| Field                          | What it is for                                                                |
-| ------------------------------ | ----------------------------------------------------------------------------- |
-| Name                           | Required. What you would call it out loud.                                    |
-| Description                    | Free text.                                                                    |
-| How should value be estimated? | None, Straight line, Declining balance or Manual. See [Value](./VALUE.md).    |
-| Useful life (months)           | Straight line only: months from purchase until it reaches its salvage value.  |
-| Value lost per year (%)        | Declining balance only: the share of remaining value lost each year.          |
-| Value it never drops below     | The floor. Depreciation stops here.                                           |
-| Category                       | Pick from the categories on this property.                                    |
-| Location                       | Pick from the locations on this property.                                     |
-| Brand, Model                   | Also what matches the item to a gear profile.                                 |
-| Serial number                  | The one thing an insurer will ask for and you will not have.                  |
-| Condition                      | Required. New, Good, Fair, Poor, Damaged, Disposed.                           |
-| Quantity                       | For things you own several identical copies of. Defaults to 1.                |
-| Purchase date, Purchase price  | Feed every depreciation calculation and the cost-of-ownership figures.        |
-| Warranty until                 | The last day the warranty covers it. Shown on the item and the dashboard.     |
-| Current estimated value        | What it is worth now. Calculated for you unless the method is Manual or None. |
-| Purchase source                | Store, Online, Donation or Other.                                             |
-| Source name                    | Which store, which site.                                                      |
-| Notes                          | Free text.                                                                    |
-| Photos                         | Any number, 5 MB each. See [Photos](#photos-receipts-and-documents).          |
+| Field                          | What it is for                                                                    |
+| ------------------------------ | --------------------------------------------------------------------------------- |
+| Name                           | Required. What you would call it out loud.                                        |
+| Description                    | Free text.                                                                        |
+| How should value be estimated? | None, Straight line, Declining balance or Manual. See [Value](./VALUE.md).        |
+| Useful life (months)           | Straight line only: months from purchase until it reaches its salvage value.      |
+| Value lost per year (%)        | Declining balance only: the share of remaining value lost each year.              |
+| Value it never drops below     | The floor. Depreciation stops here.                                               |
+| Category                       | Pick from the categories on this property.                                        |
+| Location                       | Pick from the locations on this property.                                         |
+| Brand, Model                   | Also what matches the item to a gear profile.                                     |
+| Serial number                  | The one thing an insurer will ask for and you will not have.                      |
+| Condition                      | Required. New, Good, Fair, Poor, Damaged, Disposed.                               |
+| Quantity                       | For things you own several identical copies of. Defaults to 1.                    |
+| Purchase date, Purchase price  | Feed every depreciation calculation and the cost-of-ownership figures.            |
+| Warranty until                 | The last day the warranty covers it. Shown on the item and the dashboard.         |
+| Current estimated value        | What it is worth now. Calculated for you unless the method is Manual or None.     |
+| Purchase source                | Store, Online, Donation or Other.                                                 |
+| Source name                    | Which store, which site.                                                          |
+| Notes                          | Free text.                                                                        |
+| Photos                         | Any number, shrunk as you add them. See [Photos](#photos-receipts-and-documents). |
 
 Fill in what you know. A record with a name and a photo is worth more than no
 record, and every field can be added later.
@@ -162,8 +162,10 @@ choice; delete is for records created by mistake.
 ## Photos, receipts and documents
 
 **Photos** attach to items. Add them from the Photos section at the bottom of
-the item form. Each file is capped at **5 MB**, and photos are stored inline as
-data URLs rather than as separate files.
+the item form. Each one is shrunk to at most 1600 pixels on its longest side and
+saved as a JPEG, usually a few hundred kilobytes. A format your browser cannot
+open, such as HEIC outside Safari, is kept as it is, up to **5 MB**. Photos are
+stored inline as data URLs rather than as separate files.
 
 That last detail matters in local-first mode. Browser `localStorage` gives an
 origin roughly **5 MB in total** — for everything, not per photo — so a
